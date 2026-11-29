@@ -39,10 +39,15 @@
   const st = { torneoId: null, ev: {}, top: [0, 1, 2, 3, 4].map(vacio), nombreModo: pref.get('nombreModo', 'full'), imgModo: pref.get('img', 'tint'), cambios: false };
 
   /** Carga el torneo elegido: datos del evento y los 5 primeros lugares con su récord y Pokémon. */
+  /** 2026-11-22 → "22 de noviembre de 2026". */
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const fechaLarga = (f) => Number(f.slice(8, 10)) + ' de ' + MESES[Number(f.slice(5, 7)) - 1] + ' de ' + f.slice(0, 4);
   function cargar(t) {
     st.torneoId = t ? t.id : '';
     st.ev = { tipoEvento: (t && t.tipoEvento) || 'Liga Pokémon', nombre: t ? t.nombre : '', temporada: (t && t.temporada) || GS.temporadaPorDefecto(), categoria: (t && t.categoria) || 'Interno',
-      fondo: (t && t.fondo) || '', oscurecer: (t && t.oscurecer) || 0 };
+      fondo: (t && t.fondo) || '', oscurecer: (t && t.oscurecer) || 0,
+      // Pie de la Story: la fecha del torneo (editable solo para la imagen). La temporada sigue guardada en el torneo.
+      fecha: t && t.fecha ? fechaLarga(t.fecha) : '' };
     const js = t ? t.jugadores.slice().sort((a, b) => (a.lugar || 999) - (b.lugar || 999)) : [];
     st.top = [0, 1, 2, 3, 4].map((i) => {
       const j = js[i];
@@ -302,7 +307,7 @@
   }
   function drawFooter() {
     ctx.font = '600 22px Montserrat, Arial, sans-serif'; ctx.fillStyle = '#cfd0d2';
-    const tw = spaced(st.ev.temporada.toUpperCase().trim(), 540, 1593, 11, 'center');
+    const tw = spaced(String(st.ev.fecha || '').toUpperCase().trim(), 540, 1593, 11, 'center');
     ctx.fillStyle = 'rgba(207,208,210,0.5)';
     ctx.fillRect(540 - tw / 2 - 112, 1584, 90, 2);
     ctx.fillRect(540 + tw / 2 + 22, 1584, 90, 2);
@@ -390,7 +395,7 @@
         '<h3 class="section-title">2 · Datos del evento</h3><div class="panel story-card"><div class="form-grid">' +
           '<div class="form-field"><label>Tipo de evento</label><input data-story-ev="tipoEvento" maxlength="40" value="' + esc(st.ev.tipoEvento) + '"></div>' +
           '<div class="form-field"><label>Nombre del torneo (en la imagen)</label><input data-story-ev="nombre" maxlength="80" value="' + esc(st.ev.nombre) + '"></div>' +
-          '<div class="form-field"><label>Temporada</label><input data-story-ev="temporada" maxlength="60" value="' + esc(st.ev.temporada) + '" placeholder="Ej.: Temporada 2026"></div>' +
+          '<div class="form-field"><label>Fecha (en la imagen)</label><input data-story-ev="fecha" maxlength="60" value="' + esc(st.ev.fecha) + '" placeholder="Ej.: 22 de noviembre de 2026"></div>' +
           '<div class="form-field"><label>Categoría</label><select data-story-ev="categoria">' + GS.options(data().catalogos.categoriasTorneo, st.ev.categoria) + '</select></div>' +
           '<div class="form-field"><label>Nombre que se muestra</label><select data-story-modo="nombre">' + GS.options([{ value: 'first', label: 'Solo nombre' }, { value: 'initial', label: 'Nombre + inicial' }, { value: 'full', label: 'Nombre completo' }], st.nombreModo) + '</select></div>' +
           '<div class="form-field"><label>Cómo se muestra el Pokémon</label><select data-story-modo="img">' + GS.options([{ value: 'tint', label: 'Silueta del color de la fila' }, { value: 'original', label: 'Imagen original' }], st.imgModo) + '</select></div>' +
@@ -402,7 +407,7 @@
             '<label class="btn secondary" for="story-fondo-file">' + GS.icon('upload') + 'Subir fondo</label></div>' +
           (st.ev.fondo ? '<div class="form-field" style="margin-top:10px;"><label>Oscurecer el fondo: <strong data-story-osc>' + (st.ev.oscurecer || 0) + '%</strong></label>' +
             '<input type="range" min="0" max="80" step="5" data-story-ev="oscurecer" value="' + (st.ev.oscurecer || 0) + '"></div>' : '') +
-          '<p class="hint">Imagen vertical de 1080 × 1920 (si no, se recorta al centro). El fondo reemplaza todo el diseño, incluido el logo; encima se dibujan solo los datos: tipo de evento, TOP 5, nombre del torneo, las 5 filas y la temporada. Deja libre la zona de las filas. Se guarda en Drive para todo el equipo.</p>' +
+          '<p class="hint">Imagen vertical de 1080 × 1920 (si no, se recorta al centro). El fondo reemplaza todo el diseño, incluido el logo; encima se dibujan solo los datos: tipo de evento, TOP 5, nombre del torneo, las 5 filas y la fecha. Deja libre la zona de las filas. Se guarda en Drive para todo el equipo.</p>' +
         '</div>' +
         '<h3 class="section-title">4 · Top 5 y Pokémon</h3><div class="panel story-card"><div class="table-wrap"><table class="data-table story-tabla"><thead><tr><th class="c-pos">#</th><th>Nombre</th><th>Apellido</th><th title="Se guarda en la ficha del cliente">Instagram</th><th class="c-num center" title="Victorias">W</th><th class="c-num center" title="Derrotas">L</th><th class="c-num center" title="Empates">T</th><th>Pokémon principal</th><th>Secundario</th></tr></thead><tbody>' + filas() + '</tbody></table></div>' +
           '<p class="hint">Nombre, apellido y récord vienen del .tdf (TOM no guarda el mazo, por eso el Pokémon se elige aquí). Solo principal: ocupa todo el espacio; con secundario: 65/35 con corte inclinado. Un Pokémon sin imagen se muestra con su nombre.</p></div>' +

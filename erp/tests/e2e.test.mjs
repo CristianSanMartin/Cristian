@@ -861,7 +861,9 @@ test("Story IG (Top 5): Pokémon con imagen, vista previa, guardar y descargar e
     // El torneo de ejemplo trae el Top 5 con récord del .tdf y Pokémon elegidos.
     assert.equal(await page.inputValue('[data-story="0|nombrePila"]'), "Martín");
     assert.equal(await page.inputValue('[data-story-modo="nombre"]'), "full", "por defecto, nombre completo");
-    assert.equal(await page.inputValue('[data-story-ev="temporada"]'), "Temporada 2026");
+    // El pie de la Story es la fecha del torneo (la temporada sigue en el torneo, para los rankings).
+    const fechaT = await page.evaluate(() => GS.state.data.torneos.find((t) => t.jugadores.length).fecha);
+    assert.match(await page.inputValue('[data-story-ev="fecha"]'), new RegExp("^" + Number(fechaT.slice(8, 10)) + " de \\w+ de " + fechaT.slice(0, 4) + "$"));
     assert.equal(await page.inputValue('[data-story="0|w"]'), "4");
     assert.equal(await page.inputValue('[data-story="0|principal"]'), "Charizard");
     // Subir una imagen a Charizard: se reduce, se guarda en "Drive" y la Story la dibuja (pide solo esa imagen).
