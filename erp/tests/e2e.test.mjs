@@ -872,6 +872,9 @@ test("Story IG (Top 5): Pokémon con imagen, vista previa, guardar y descargar e
     assert.equal(await page.inputValue("[data-story-liga]"), "Copa Prueba");
     assert.ok((await page.$$eval("[data-story-liga] option", (o) => o.map((x) => x.textContent))).includes("Copa Prueba"));
     await page.selectOption("[data-story-liga]", "Liga GS Prime");
+    // Bajo el nombre, la cantidad de jugadores del .tdf.
+    const nJug = await page.evaluate(() => { const t = GS.state.data.torneos.find((x) => x.jugadores.length); return t.jugadores.filter((j) => j.lugar).length || t.jugadores.length; });
+    assert.match(await page.locator("[data-story-jugadores]").textContent(), new RegExp("^" + nJug + " jugadores"));
     const fechaT = await page.evaluate(() => GS.state.data.torneos.find((t) => t.jugadores.length).fecha);
     assert.match(await page.inputValue('[data-story-ev="fecha"]'), new RegExp("^" + Number(fechaT.slice(8, 10)) + " de \\w+ de " + fechaT.slice(0, 4) + "$"));
     assert.equal(await page.inputValue('[data-story="0|w"]'), "4");

@@ -52,7 +52,9 @@
     st.ev = { tipoEvento: (t && t.tipoEvento) || 'Liga Pokémon', nombre: t ? t.nombreStory || (/chill/i.test(t.nombre) ? 'Liga The Chill' : 'Liga GS Prime') : '', temporada: (t && t.temporada) || GS.temporadaPorDefecto(), categoria: (t && t.categoria) || 'Interno',
       fondo: (t && t.fondo) || '', oscurecer: (t && t.oscurecer) || 0,
       // Pie de la Story: la fecha del torneo (editable solo para la imagen). La temporada sigue guardada en el torneo.
-      fecha: t && t.fecha ? fechaLarga(t.fecha) : '' };
+      fecha: t && t.fecha ? fechaLarga(t.fecha) : '',
+      // Jugadores del .tdf (los que traen lugar en el standing; si no hay standing, todos los del torneo).
+      jugadores: t ? (t.jugadores.some((j) => j.lugar) ? t.jugadores.filter((j) => j.lugar).length : t.jugadores.length) : 0 };
     const js = t ? t.jugadores.slice().sort((a, b) => (a.lugar || 999) - (b.lugar || 999)) : [];
     st.top = [0, 1, 2, 3, 4].map((i) => {
       const j = js[i];
@@ -209,6 +211,11 @@
     ctx.font = '700 40px Montserrat, Arial, sans-serif';
     let sp = 17; while (ctx.measureText(ev).width + sp * (ev.length - 1) > 900 && sp > 4) sp--;
     spaced(ev, 64, 427, sp);
+    // Bajo el nombre: cantidad de jugadores (del .tdf).
+    if (st.ev.jugadores) {
+      ctx.font = '600 26px Montserrat, Arial, sans-serif'; ctx.fillStyle = '#e3b43c';
+      spaced(st.ev.jugadores + ' JUGADORES', 66, 478, 9);
+    }
   }
   function tinted(im, dw, dh, tint) {
     const off = document.createElement('canvas'); off.width = dw; off.height = dh;
@@ -401,7 +408,8 @@
           '<div class="form-field"><label>Tipo de evento</label><input data-story-ev="tipoEvento" maxlength="40" value="' + esc(st.ev.tipoEvento) + '"></div>' +
           '<div class="form-field"><label>Nombre del torneo (en la imagen)</label><select data-story-liga>' +
             GS.options(ligas().map((x) => ({ value: x, label: x })).concat([{ value: '__nuevo', label: '+ Agregar otro…' }]), st.ligaNueva ? '__nuevo' : st.ev.nombre) + '</select>' +
-            (st.ligaNueva ? '<input data-story-ev="nombre" maxlength="80" value="' + esc(st.ev.nombre) + '" placeholder="Nombre del nuevo torneo" style="margin-top:6px;">' : '') + '</div>' +
+            (st.ligaNueva ? '<input data-story-ev="nombre" maxlength="80" value="' + esc(st.ev.nombre) + '" placeholder="Nombre del nuevo torneo" style="margin-top:6px;">' : '') +
+            '<div class="hint" data-story-jugadores>' + st.ev.jugadores + ' jugadores (del .tdf) · aparece bajo el nombre</div></div>' +
           '<div class="form-field"><label>Fecha (en la imagen)</label><input data-story-ev="fecha" maxlength="60" value="' + esc(st.ev.fecha) + '" placeholder="Ej.: 22 de noviembre de 2026"></div>' +
           '<div class="form-field"><label>Categoría</label><select data-story-ev="categoria">' + GS.options(data().catalogos.categoriasTorneo, st.ev.categoria) + '</select></div>' +
           '<div class="form-field"><label>Nombre que se muestra</label><select data-story-modo="nombre">' + GS.options([{ value: 'first', label: 'Solo nombre' }, { value: 'initial', label: 'Nombre + inicial' }, { value: 'full', label: 'Nombre completo' }], st.nombreModo) + '</select></div>' +
