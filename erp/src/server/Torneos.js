@@ -354,6 +354,7 @@ const Torneos = {
       tipoEvento: Util.texto(p.tipoEvento, 'El tipo de evento', { max: 40 }),
       fondo: p.fondo ? Fondos.requerir(p.fondo).id : '',
       oscurecer: p.oscurecer === '' || p.oscurecer == null ? 0 : Util.entero(p.oscurecer, 'Oscurecer el fondo', { min: 0, max: 80 }),
+      nombreStory: Util.texto(p.nombreStory, 'El nombre en la imagen', { max: 80 }),
     };
   },
 

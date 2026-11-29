@@ -41,10 +41,15 @@
   /** Carga el torneo elegido: datos del evento y los 5 primeros lugares con su récord y Pokémon. */
   /** 2026-11-22 → "22 de noviembre de 2026". */
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  /** Ligas para la Story: las fijas, las agregadas en otros torneos y la del torneo actual. */
+  const ligas = () => Array.from(new Set((data().catalogos.ligasStory || ['Liga The Chill', 'Liga GS Prime'])
+    .concat(torneos().map((t) => t.nombreStory).filter(Boolean)).concat(st.ev && st.ev.nombre && !st.ligaNueva ? [st.ev.nombre] : [])));
   const fechaLarga = (f) => Number(f.slice(8, 10)) + ' de ' + MESES[Number(f.slice(5, 7)) - 1] + ' de ' + f.slice(0, 4);
   function cargar(t) {
     st.torneoId = t ? t.id : '';
-    st.ev = { tipoEvento: (t && t.tipoEvento) || 'Liga Pokémon', nombre: t ? t.nombre : '', temporada: (t && t.temporada) || GS.temporadaPorDefecto(), categoria: (t && t.categoria) || 'Interno',
+    st.ligaNueva = false;
+    // Nombre de la liga en la imagen: el guardado en el torneo; si no, se deduce del nombre (The Chill o GS Prime).
+    st.ev = { tipoEvento: (t && t.tipoEvento) || 'Liga Pokémon', nombre: t ? t.nombreStory || (/chill/i.test(t.nombre) ? 'Liga The Chill' : 'Liga GS Prime') : '', temporada: (t && t.temporada) || GS.temporadaPorDefecto(), categoria: (t && t.categoria) || 'Interno',
       fondo: (t && t.fondo) || '', oscurecer: (t && t.oscurecer) || 0,
       // Pie de la Story: la fecha del torneo (editable solo para la imagen). La temporada sigue guardada en el torneo.
       fecha: t && t.fecha ? fechaLarga(t.fecha) : '' };
@@ -394,7 +399,9 @@
         '</div>' +
         '<h3 class="section-title">2 · Datos del evento</h3><div class="panel story-card"><div class="form-grid">' +
           '<div class="form-field"><label>Tipo de evento</label><input data-story-ev="tipoEvento" maxlength="40" value="' + esc(st.ev.tipoEvento) + '"></div>' +
-          '<div class="form-field"><label>Nombre del torneo (en la imagen)</label><input data-story-ev="nombre" maxlength="80" value="' + esc(st.ev.nombre) + '"></div>' +
+          '<div class="form-field"><label>Nombre del torneo (en la imagen)</label><select data-story-liga>' +
+            GS.options(ligas().map((x) => ({ value: x, label: x })).concat([{ value: '__nuevo', label: '+ Agregar otro…' }]), st.ligaNueva ? '__nuevo' : st.ev.nombre) + '</select>' +
+            (st.ligaNueva ? '<input data-story-ev="nombre" maxlength="80" value="' + esc(st.ev.nombre) + '" placeholder="Nombre del nuevo torneo" style="margin-top:6px;">' : '') + '</div>' +
           '<div class="form-field"><label>Fecha (en la imagen)</label><input data-story-ev="fecha" maxlength="60" value="' + esc(st.ev.fecha) + '" placeholder="Ej.: 22 de noviembre de 2026"></div>' +
           '<div class="form-field"><label>Categoría</label><select data-story-ev="categoria">' + GS.options(data().catalogos.categoriasTorneo, st.ev.categoria) + '</select></div>' +
           '<div class="form-field"><label>Nombre que se muestra</label><select data-story-modo="nombre">' + GS.options([{ value: 'first', label: 'Solo nombre' }, { value: 'initial', label: 'Nombre + inicial' }, { value: 'full', label: 'Nombre completo' }], st.nombreModo) + '</select></div>' +
@@ -446,7 +453,7 @@
     } else if (d.storyEv) {
       st.ev[d.storyEv] = d.storyEv === 'oscurecer' ? Number(e.target.value) || 0 : e.target.value;
       if (d.storyEv === 'oscurecer') { const o = document.querySelector('[data-story-osc]'); if (o) o.textContent = st.ev.oscurecer + '%'; }
-      if (d.storyEv !== 'nombre') marcarCambios();
+      marcarCambios();
     } else if (d.storyModo) {
       st[d.storyModo === 'nombre' ? 'nombreModo' : 'imgModo'] = e.target.value;
       pref.set(d.storyModo === 'nombre' ? 'nombreModo' : 'img', e.target.value);
@@ -455,7 +462,13 @@
   });
   document.addEventListener('change', (e) => {
     if (!e.target.closest || !e.target.closest('#story')) return;
-    if (e.target.matches('[data-story-torneo]')) {
+    if (e.target.matches('[data-story-liga]')) {
+      st.ligaNueva = e.target.value === '__nuevo';
+      st.ev.nombre = st.ligaNueva ? '' : e.target.value;
+      marcarCambios();
+      GS.render();
+      if (st.ligaNueva) { const i = document.querySelector('[data-story-ev="nombre"]'); if (i) i.focus(); }
+    } else if (e.target.matches('[data-story-torneo]')) {
       cargar(torneos().find((t) => t.id === e.target.value));
       GS.render();
     } else if (e.target.id === 'story-poke-file') subirImagen(e.target);
@@ -465,14 +478,15 @@
   /* ---------- acciones ---------- */
 
   GS.actions.storyGuardar = () => GS.mutate('storyTorneo', {
-    id: st.torneoId, tipoEvento: st.ev.tipoEvento, temporada: st.ev.temporada, categoria: st.ev.categoria, fondo: st.ev.fondo, oscurecer: st.ev.oscurecer,
+    id: st.torneoId, tipoEvento: st.ev.tipoEvento, temporada: st.ev.temporada, nombreStory: st.ev.nombre, categoria: st.ev.categoria, fondo: st.ev.fondo, oscurecer: st.ev.oscurecer,
     jugadores: st.top.filter((p) => p.id).map((p) => ({ id: p.id, nombrePila: p.nombrePila, apellido: p.apellido, instagram: arroba(p.instagram), w: p.w, l: p.l, t: p.t, principal: p.principal, secundario: p.secundario })),
-  }, 'Story guardada en el torneo').then(() => { st.cambios = false; GS.render(); }).catch((e) => GS.toast(e.message, true));
+  }, 'Story guardada en el torneo').then(() => { st.cambios = false; st.ligaNueva = false; GS.render(); }).catch((e) => GS.toast(e.message, true));
 
   GS.actions.storyDescargar = () => {
     dibujar();
-    const slug = GS.norm(st.ev.nombre).replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'torneo';
     const t = torneos().find((x) => x.id === st.torneoId);
+    // Archivo con el nombre del torneo (no el de la liga, que se repite).
+    const slug = GS.norm(t ? t.nombre : st.ev.nombre).replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'torneo';
     cv.toBlob((blob) => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);

@@ -862,6 +862,16 @@ test("Story IG (Top 5): Pokémon con imagen, vista previa, guardar y descargar e
     assert.equal(await page.inputValue('[data-story="0|nombrePila"]'), "Martín");
     assert.equal(await page.inputValue('[data-story-modo="nombre"]'), "full", "por defecto, nombre completo");
     // El pie de la Story es la fecha del torneo (la temporada sigue en el torneo, para los rankings).
+    // Nombre de la liga: dos fijos y "+ Agregar otro…" (se guarda en el torneo y queda en la lista).
+    assert.deepEqual(await page.$$eval("[data-story-liga] option", (o) => o.map((x) => x.textContent)), ["Liga The Chill", "Liga GS Prime", "+ Agregar otro…"]);
+    assert.equal(await page.inputValue("[data-story-liga]"), "Liga The Chill", "torneo The Chill");
+    await page.selectOption("[data-story-liga]", "__nuevo");
+    await page.fill('[data-story-ev="nombre"]', "Copa Prueba");
+    await page.click('[data-action="storyGuardar"]');
+    await toast(page, /Story guardada/);
+    assert.equal(await page.inputValue("[data-story-liga]"), "Copa Prueba");
+    assert.ok((await page.$$eval("[data-story-liga] option", (o) => o.map((x) => x.textContent))).includes("Copa Prueba"));
+    await page.selectOption("[data-story-liga]", "Liga GS Prime");
     const fechaT = await page.evaluate(() => GS.state.data.torneos.find((t) => t.jugadores.length).fecha);
     assert.match(await page.inputValue('[data-story-ev="fecha"]'), new RegExp("^" + Number(fechaT.slice(8, 10)) + " de \\w+ de " + fechaT.slice(0, 4) + "$"));
     assert.equal(await page.inputValue('[data-story="0|w"]'), "4");
