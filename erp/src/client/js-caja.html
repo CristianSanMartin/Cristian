@@ -485,11 +485,15 @@
       fields: () => '<div class="form-grid">' +
         '<div class="form-field"><label>Qué fue *</label><select name="categoria">' + GS.options(Object.keys(tipos).map((k) => ({ value: k, label: tipos[k].label })), l.categoria) + '</select></div>' +
         '<div class="form-field"><label>Monto *</label><input type="number" name="monto" min="1" step="1" value="' + esc(l.monto) + '"></div>' +
+        // Compra de singles: a quién se le compra (obligatorio).
+        '<div class="form-field full" data-sal-cliente' + (l.categoria === 'compra_singles' ? '' : ' hidden') + '><label>Cliente (a quién le compramos) *</label><input name="cliente" list="sal-clientes" autocomplete="off" maxlength="120" value="' + esc(t ? t.cliente : '') + '">' +
+          '<datalist id="sal-clientes">' + data().clientes.map((x) => '<option value="' + esc(x.nombre) + '">').join('') + '</datalist></div>' +
         '<div class="form-field"><label>Detalle</label><input name="descripcion" maxlength="120" value="' + esc(l.descripcion) + '" placeholder="Ej: lote de Pedro, bolsas, cloro"></div>' +
         '<div class="form-field"><label>Pagado desde</label><select name="cuenta">' + GS.options([{ value: 'caja', label: 'Caja (efectivo)' }, { value: 'banco', label: 'Banco (transferencia)' }], t ? t.cuenta : 'caja') + '</select></div>' +
         '<div class="form-field full"><label>Notas</label><input name="notas" maxlength="300" value="' + esc(t ? t.notas : '') + '"></div></div>' +
-        '<p class="hint">Al cerrar la caja queda en Finanzas: la compra de singles como "Compra por monto · Singles …" y los gastos en su categoría.</p>',
-      onSubmit: (v) => GS.mutate('guardarTicket', { id: t ? t.id : '', cajaId: c.id, tipo: 'egreso', cuenta: v.cuenta, notas: v.notas, lineas: [{ categoria: v.categoria, descripcion: v.descripcion, monto: v.monto }] },
+        '<p class="hint">Al cerrar la caja queda en Finanzas: la compra de singles como "Singles · cliente" y los gastos en su categoría.</p>',
+      onMount: (form) => form.querySelector('[name="categoria"]').addEventListener('change', (e) => { form.querySelector('[data-sal-cliente]').hidden = e.target.value !== 'compra_singles'; }),
+      onSubmit: (v) => GS.mutate('guardarTicket', { id: t ? t.id : '', cajaId: c.id, tipo: 'egreso', cuenta: v.cuenta, notas: v.notas, cliente: v.categoria === 'compra_singles' ? v.cliente : '', lineas: [{ categoria: v.categoria, descripcion: v.descripcion, monto: v.monto }] },
         (r) => 'Ticket ' + r.id + (t ? ' actualizado' : ' registrado')),
     });
   }

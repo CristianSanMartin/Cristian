@@ -1298,7 +1298,9 @@ test("caja del día: tickets con reserva, pago mixto y pendiente, cierre que rep
   assert.match(errorDe(s.call("guardarTicket", { cajaId: caja.id, lineas: [{ categoria: "Torneo", monto: 5000 }], pagos: [{ medio: "pendiente", monto: 5000 }] })), /necesita el nombre del cliente/);
   s.ok("guardarTicket", { cajaId: caja.id, cliente: "Ana Rojas", lineas: [{ categoria: "Torneo", monto: 5000 }], pagos: [{ medio: "pendiente", monto: 5000 }] });
   // Ticket 3: compra de singles (sale plata)
-  s.ok("guardarTicket", { cajaId: caja.id, tipo: "egreso", lineas: [{ categoria: "compra_singles", descripcion: "lote Pedro", monto: 15000 }] });
+  // Compra de singles: el cliente a quien se le compra es obligatorio.
+  assert.match(errorDe(s.call("guardarTicket", { cajaId: caja.id, tipo: "egreso", lineas: [{ categoria: "compra_singles", descripcion: "lote", monto: 15000 }] })), /cliente a quien se le compra/);
+  s.ok("guardarTicket", { cajaId: caja.id, tipo: "egreso", cliente: "Pedro Prueba", lineas: [{ categoria: "compra_singles", descripcion: "lote Pedro", monto: 15000 }] });
   // Ticket 4: anulado (libera la reserva)
   const t4 = s.ok("guardarTicket", { cajaId: caja.id, lineas: [{ productoId: prods.miniTin.id, cantidad: 1 }], pagos: [{ medio: "efectivo", monto: precio }] }).result;
   s.ok("anularTicket", { id: t4.id });
@@ -1320,7 +1322,7 @@ test("caja del día: tickets con reserva, pago mixto y pendiente, cierre que rep
   const tor = d.ventas.find(v => /^TOR-/.test(v.id));
   assert.deepEqual([tor.estadoPago, tor.saldo, tor.cliente], ["pendiente", 5000, "Ana Rojas"]);
   const mov = d.movimientos.find(m => m.referencia === "TK-20261012-03");
-  assert.deepEqual([mov.categoria, mov.subcategoria, mov.monto, mov.cuenta], ["compra", "Singles · lote Pedro", 15000, "caja"]);
+  assert.deepEqual([mov.categoria, mov.subcategoria, mov.monto, mov.cuenta], ["compra", "Singles · Pedro Prueba · lote Pedro", 15000, "caja"]);
   const c = d.cajas.find(x => x.id === caja.id);
   assert.deepEqual([c.estado, c.tickets.map(t => t.estado)], ["cerrada", ["pasado", "pasado", "pasado", "anulado"]]);
   assert.match(errorDe(s.call("guardarTicket", { cajaId: caja.id, lineas: [{ categoria: "Singles", monto: 1 }], pagos: [{ medio: "efectivo", monto: 1 }] })), /ya está cerrada/);
@@ -1357,7 +1359,7 @@ test("caja reabierta: un ticket ya pasado vuelve a abrirse (se deshacen sus vent
   const precio = s.ok("bootstrap").data.productos.find(p => p.id === prods.miniTin.id).precio;
   const t = s.ok("guardarTicket", { cajaId: caja.id, lineas: [{ productoId: prods.miniTin.id, cantidad: 1 }, { categoria: "Singles", monto: 5000 }],
     pagos: [{ medio: "efectivo", monto: precio }, { medio: "debito", monto: 5000 }] }).result;
-  const g = s.ok("guardarTicket", { cajaId: caja.id, tipo: "egreso", lineas: [{ categoria: Object.keys(s.ok("bootstrap").data.catalogos.egresosCaja)[0], monto: 3000 }] }).result;
+  const g = s.ok("guardarTicket", { cajaId: caja.id, tipo: "egreso", cliente: "Pedro Prueba", lineas: [{ categoria: Object.keys(s.ok("bootstrap").data.catalogos.egresosCaja)[0], monto: 3000 }] }).result;
   s.ok("cerrarCaja", { id: caja.id, saldoCierre: -1500 });
   let d = s.ok("bootstrap").data;
   // Respaldo del cierre: saldo guardado y validación con lo real (vacío = sin dato; un 0 es un monto).

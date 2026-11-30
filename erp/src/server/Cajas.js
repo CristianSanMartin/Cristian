@@ -67,8 +67,10 @@ const Cajas = {
       const l = (Array.isArray(p.lineas) ? p.lineas : [])[0] || {};
       const categoria = Util.opcion(l.categoria, 'El tipo de salida', Object.keys(EGRESOS_CAJA));
       const monto = Util.entero(l.monto, 'El monto', { requerido: true, min: 1 });
+      // Compra de singles: a quién se le compró (obligatorio).
+      const vendedor = categoria === 'compra_singles' ? Util.texto(p.cliente, 'El cliente a quien se le compra', { requerido: true, max: 120 }) : '';
       return {
-        tipo: tipo, cliente: '', canal: '', evento: '', notas: notas, total: monto,
+        tipo: tipo, cliente: vendedor, canal: '', evento: '', notas: notas, total: monto,
         cuenta: p.cuenta ? Util.opcion(p.cuenta, 'La cuenta', Object.keys(CUENTAS)) : 'caja',
         lineas: [{ categoria: categoria, descripcion: Util.texto(l.descripcion, 'El detalle', { max: 120 }), monto: monto }], pagos: [],
       };
@@ -377,7 +379,7 @@ const Cajas = {
         const l = t.lineas[0];
         const e = EGRESOS_CAJA[l.categoria];
         const mov = Finanzas.guardar({
-          fecha: caja.fecha, tipo: 'egreso', categoria: e.categoria, subcategoria: (e.prefijo + (l.descripcion || e.label)).slice(0, 120), monto: l.monto,
+          fecha: caja.fecha, tipo: 'egreso', categoria: e.categoria, subcategoria: (e.prefijo + ([t.cliente, l.descripcion].filter(Boolean).join(' · ') || e.label)).slice(0, 120), monto: l.monto,
           cuenta: t.cuenta || 'caja', referencia: t.id, notas: 'Caja ' + caja.id + (t.notas ? ' · ' + t.notas : ''),
         }, user);
         Db.update('Caja_Tickets', t.id, Object.assign({ estado: 'pasado', documentos: JSON.stringify([mov.id]) }, Util.sello(user)));
