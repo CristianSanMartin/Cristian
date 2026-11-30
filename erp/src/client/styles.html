@@ -794,6 +794,14 @@ td.prod-cell{display:table-cell;vertical-align:middle;}
 .dash-card-head .muted{font-size:12px;}
 .dash-card-head.desplegable{cursor:pointer;margin-bottom:0;align-items:center;}
 /* Nueva venta: concepto de las líneas por monto en dos columnas fijas (categoría | juego / tipo / detalle), todas del mismo ancho. */
+.inf-barras{display:flex;flex-direction:column;gap:10px;}
+.inf-fila{display:grid;grid-template-columns:150px 1fr auto;align-items:center;gap:12px;font-size:13px;}
+.inf-label{color:var(--white);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.inf-pista{height:14px;}
+.inf-barra{display:block;height:100%;background:var(--gold);border-radius:0 4px 4px 0;min-width:2px;}
+.inf-fila:hover .inf-barra{filter:brightness(1.15);}
+.inf-valor{white-space:nowrap;font-variant-numeric:tabular-nums;min-width:110px;text-align:right;}
+@media (max-width:520px){.inf-fila{grid-template-columns:96px 1fr auto;}.inf-valor{min-width:0;}}
 .tk-concepto{display:grid;grid-template-columns:150px minmax(140px,1fr);gap:8px;}
 .tk-concepto > *{width:100%;min-width:0;box-sizing:border-box;}
 .panel:has(> .desplegable){scroll-margin-top:82px;}

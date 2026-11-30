@@ -1324,3 +1324,27 @@ test("caja: el efectivo queda en espera hasta cerrar y la comisión TUU no sale 
     assert.deepEqual(errores, []);
   } finally { await browser.close(); }
 });
+
+test("caja: informe de venta por familia (día y mes) con gráfico", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    await page.evaluate(async () => {
+      const caja = (await GS.api("abrirCaja", { fecha: "2025-07-15" })).result;
+      const t = (lineas, monto) => GS.api("guardarTicket", { cajaId: caja.id, lineas, pagos: [{ medio: "efectivo", monto }] });
+      await t([{ categoria: "Singles", monto: 5000 }, { categoria: "Singles", juego: "MyL", monto: 2000 }], 7000);
+      await t([{ categoria: "Bazar", descripcion: "Bebida", cantidad: 2, precio: 1500 }, { categoria: "Bazar", descripcion: "Snack", precio: 1000 }], 4000);
+      const res = await t([{ categoria: "Torneo", monto: 8000 }], 8000);
+      GS.setData(res.data);
+      GS.filters("caja", { caja: "", tab: "caja" }).caja = caja.id;
+    });
+    await page.click('[data-nav="caja"]');
+    await page.click('[data-action="tab"][data-id="caja.informe"]');
+    const filas = await page.$$eval("#caja-cuerpo tbody tr", (a) => a.map((x) => x.innerText.replace(/\s+/g, " ").trim()));
+    assert.deepEqual(filas, ["Torneos 1 1 $8.000 42%", "Singles Pokémon 1 1 $5.000 26%", "Bebidas 2 1 $3.000 16%", "Singles MyL 1 1 $2.000 11%", "Snacks 1 1 $1.000 5%", "Total 3 $19.000 100%"]);
+    assert.equal(await page.locator(".inf-fila").count(), 5, "una barra por familia");
+    await page.selectOption('[data-filter="caja.periodo"]', "mes");
+    assert.match(await page.locator("#caja-cuerpo").textContent(), /Julio 2025 \(1 caja\)/);
+    assert.deepEqual(errores, []);
+  } finally { await browser.close(); }
+});

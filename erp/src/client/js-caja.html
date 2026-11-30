@@ -91,7 +91,7 @@
         (atrasadas.length ? '<div class="notice warn">Hay ' + (atrasadas.length === 1 ? 'una caja sin cerrar' : atrasadas.length + ' cajas sin cerrar') + ': ' +
           atrasadas.map((x) => '<a href="#" data-action="verCaja" data-id="' + esc(x.id) + '">' + fmt.date(x.fecha) + ' (' + vivos(x).length + ' tickets)</a>').join(', ') +
           '. Sus productos siguen reservados hasta que se cierre.</div>' : '') +
-        '<div class="tabs">' + ['caja', 'tuu', 'cierres'].map((k) => '<button class="tab' + (GS.filters('caja', DEF).tab === k ? ' active' : '') + '" data-action="tab" data-id="caja.' + k + '">' + (k === 'caja' ? 'Caja' : k === 'cierres' ? 'Cierres' : 'Abonos TUU' + (porCobrarTuu() ? ' <span class="pill soon">' + fmt.money(porCobrarTuu()) + '</span>' : '')) + '</button>').join('') + '</div>' +
+        '<div class="tabs">' + ['caja', 'tuu', 'cierres', 'informe'].map((k) => '<button class="tab' + (GS.filters('caja', DEF).tab === k ? ' active' : '') + '" data-action="tab" data-id="caja.' + k + '">' + (k === 'caja' ? 'Caja' : k === 'cierres' ? 'Cierres' : k === 'informe' ? 'Informe' : 'Abonos TUU' + (porCobrarTuu() ? ' <span class="pill soon">' + fmt.money(porCobrarTuu()) + '</span>' : '')) + '</button>').join('') + '</div>' +
         '<div id="caja-cuerpo"></div>';
       this.update();
     },
@@ -100,6 +100,7 @@
       if (!el) return;
       if (GS.filters('caja', DEF).tab === 'tuu') return vistaTuu(el);
       if (GS.filters('caja', DEF).tab === 'cierres') return vistaCierres(el);
+      if (GS.filters('caja', DEF).tab === 'informe') return vistaInforme(el);
       const c = actual();
       const op = GS.puede('operador');
       const admin = GS.puede('admin');
@@ -588,6 +589,58 @@
         : '<tr><td colspan="5">' + GS.empty('Nada por recibir', 'Las ventas con TUU de cada caja y las cuotas pendientes aparecen aquí con su fecha de abono.', 'caja') + '</td></tr>') +
       '</tbody></table></div>';
   };
+
+  /* ---------- Informe: venta por familia de producto (día o mes) ---------- */
+
+  /** Familia de una línea de ticket: sellados, singles por juego, bebidas/snacks, torneos, etc. */
+  const familia = (l) => {
+    if (l.productoId) return 'Sellados';
+    if (l.categoria === 'Singles') return 'Singles ' + (l.juego || 'Pokémon');
+    if (l.categoria === 'Bazar') return l.descripcion === 'Bebida' ? 'Bebidas' : l.descripcion === 'Snack' ? 'Snacks' : 'Bazar';
+    if (l.categoria === 'Torneo') return 'Torneos';
+    return l.categoria || 'Otro';
+  };
+  function vistaInforme(el) {
+    const f = GS.filters('caja', DEF);
+    const c = actual();
+    if (!c) { el.innerHTML = GS.empty('Sin cajas', 'Abre una caja para ver su informe.', 'caja'); return; }
+    const periodo = f.periodo === 'mes' ? 'mes' : 'dia';
+    const enPeriodo = cajas().filter((x) => (periodo === 'mes' ? x.fecha.slice(0, 7) === c.fecha.slice(0, 7) : x.id === c.id));
+    const fam = {};
+    let total = 0, nTickets = 0;
+    enPeriodo.forEach((x) => vivos(x).filter((t) => t.tipo === 'venta').forEach((t) => {
+      nTickets++;
+      const vistos = new Set();
+      t.lineas.forEach((l) => {
+        const k = familia(l);
+        const monto = l.productoId ? l.precio * l.cantidad : (l.monto || (l.precio || 0) * (l.cantidad || 1));
+        const r = fam[k] = fam[k] || { familia: k, monto: 0, unidades: 0, tickets: 0 };
+        r.monto += monto; r.unidades += Number(l.cantidad) || 1; total += monto;
+        if (!vistos.has(k)) { r.tickets++; vistos.add(k); }
+      });
+    }));
+    const filas = Object.values(fam).sort((a, b) => b.monto - a.monto);
+    const max = filas.length ? filas[0].monto : 0;
+    const titulo = periodo === 'mes' ? MESES_CAJA[Number(c.fecha.slice(5, 7)) - 1] + ' ' + c.fecha.slice(0, 4) + ' (' + enPeriodo.length + (enPeriodo.length === 1 ? ' caja' : ' cajas') + ')' : fmt.date(c.fecha);
+    el.innerHTML = '<div class="filters-bar" style="align-items:center;gap:10px;">' +
+        '<div class="select-input"><select data-filter="caja.periodo" aria-label="Período">' + GS.options([{ value: 'dia', label: 'Día de la caja' }, { value: 'mes', label: 'Mes completo' }], periodo) + '</select></div>' +
+        '<span class="muted">Venta por familia · ' + esc(titulo) + ' · cambia el día con el selector de caja de arriba</span></div>' +
+      '<div class="kpi-grid">' + kpi('Venta total', fmt.money(total), nTickets + (nTickets === 1 ? ' ticket' : ' tickets')) +
+        (filas[0] ? kpi('Lo que más vendió', esc(filas[0].familia), fmt.money(filas[0].monto) + ' · ' + Math.round(filas[0].monto / (total || 1) * 100) + '%') : '') + '</div>' +
+      (filas.length
+        // Barras horizontales (una sola serie, ordenadas de mayor a menor); el detalle en la tabla de abajo.
+        ? '<div class="panel" style="padding:16px 18px;margin-bottom:16px;"><div class="inf-barras" role="img" aria-label="Venta por familia">' + filas.map((r) =>
+            '<div class="inf-fila" title="' + esc(r.familia + ': ' + fmt.money(r.monto) + ' · ' + r.unidades + ' u. · ' + r.tickets + ' tickets') + '"><span class="inf-label">' + esc(r.familia) + '</span>' +
+            '<span class="inf-pista"><span class="inf-barra" style="width:' + Math.max(1, r.monto / (max || 1) * 100).toFixed(1) + '%"></span></span>' +
+            '<span class="inf-valor">' + fmt.money(r.monto) + ' <span class="cell-dim">' + Math.round(r.monto / (total || 1) * 100) + '%</span></span></div>').join('') + '</div></div>' +
+          '<div class="table-wrap"><table class="data-table"><thead><tr><th>Familia</th><th class="right">Unidades</th><th class="right">Tickets</th><th class="right">Venta</th><th class="right">%</th></tr></thead><tbody>' +
+            filas.map((r) => '<tr><td class="cell-strong">' + esc(r.familia) + '</td><td class="cell-num right">' + fmt.num(r.unidades) + '</td><td class="cell-num right">' + r.tickets + '</td><td class="cell-num right"><strong>' + fmt.money(r.monto) + '</strong></td><td class="cell-num right">' + Math.round(r.monto / (total || 1) * 100) + '%</td></tr>').join('') +
+            '<tr class="subtotal"><td class="cell-strong">Total</td><td></td><td class="cell-num right">' + nTickets + '</td><td class="cell-num right"><strong>' + fmt.money(total) + '</strong></td><td class="cell-num right">100%</td></tr>' +
+          '</tbody></table></div>' +
+          '<p class="table-note">Venta con IVA de los tickets (sin anulados ni salidas). Sellados = productos del inventario; singles por juego; bazar separado en bebidas y snacks.</p>'
+        : GS.empty('Sin ventas', 'No hay tickets de venta en ' + (periodo === 'mes' ? 'este mes.' : 'esta caja.'), 'caja'));
+  }
+  const MESES_CAJA = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
   /* ---------- Cierres: respaldo diario de lo registrado vs lo real ---------- */
 
