@@ -178,6 +178,21 @@ const MIGRACIONES = [
       Cajas._actualizarComisiones(Object.keys(ventas), user);
     },
   },
+  {
+    id: '2026-12-01-nacimiento-jugadores',
+    descripcion: 'Año de nacimiento de los jugadores de torneos, leído del .tdf guardado en Drive (para el informe de jugadores)',
+    fn: (user) => {
+      const cambios = {};
+      Db.all('Torneos').filter((t) => t.tdf).forEach((t) => {
+        let anios = {};
+        try { anios = Torneos._nacimientos(DriveApp.getFileById(String(t.tdf).replace(/^drive:/, '')).getBlob().getDataAsString()); } catch (e) { return; }
+        Db.all('Torneo_Jugadores').forEach((j) => {
+          if (j.torneoId === t.id && !j.nacimiento && anios[j.popId]) cambios[j.id] = Object.assign({ nacimiento: anios[j.popId] }, Util.sello(user));
+        });
+      });
+      if (Object.keys(cambios).length) Db.actualizarVarios('Torneo_Jugadores', cambios);
+    },
+  },
 ];
 
 const Respaldos = {

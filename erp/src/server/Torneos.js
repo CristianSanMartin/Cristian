@@ -80,9 +80,10 @@ const Torneos = {
     if (tdf) torneo.tdf = Torneos._subirTdf(tdf, torneo);
     Db.insert('Torneos', torneo);
     const tjIds = Util.reservarIds('TJ', 6, jugadores.length);
+    const anios = tdf ? Torneos._nacimientos(tdf.texto) : {};
     const filas = jugadores.map((j, i) => Object.assign({
       id: tjIds[i], torneoId: torneo.id, popId: j.popId, nombre: j.nombre, clienteId: clientes[i].id, lugar: j.lugar, sinCosto: j.sinCosto,
-      nombrePila: j.nombrePila, apellido: j.apellido, w: j.w, l: j.l, t: j.t, principal: '', secundario: '',
+      nombrePila: j.nombrePila, apellido: j.apellido, w: j.w, l: j.l, t: j.t, principal: '', secundario: '', nacimiento: anios[j.popId] || 0,
     }, Util.sello(user, true)));
     Db.insertMany('Torneo_Jugadores', filas);
     let tickets = 0;
@@ -370,6 +371,17 @@ const Torneos = {
     };
   },
 
+  /** Año de nacimiento de cada jugador del .tdf ({ Player ID: año }), del <birthdate> (MM/DD/AAAA). */
+  _nacimientos(texto) {
+    const res = {};
+    String(texto || '').replace(/<player\s+userid="(\d+)"\s*>([\s\S]*?)<\/player>/g, (m, id, cuerpo) => {
+      const b = /<birthdate>[^<]*?(\d{4})[^<]*<\/birthdate>/.exec(cuerpo);
+      if (b) res[id] = Number(b[1]);
+      return m;
+    });
+    return res;
+  },
+
   /** El .tdf como texto ({ nombre, texto }); null si no viene. */
   _validarTdf(tdf) {
     if (!tdf || !tdf.texto) return null;
@@ -397,9 +409,10 @@ const Torneos = {
     const mios = Db.all('Torneo_Jugadores').filter((j) => j.torneoId === t.id);
     const encontrados = mios.filter((j) => porId[j.popId]);
     if (!encontrados.length) throw new AppError('Ningún jugador del archivo coincide con los de ' + t.id + ' (por Player ID). ¿Es el .tdf de este torneo?');
+    const anios = Torneos._nacimientos(tdf.texto);
     Db.actualizarVarios('Torneo_Jugadores', encontrados.reduce((o, j) => {
       const x = porId[j.popId];
-      o[j.id] = Object.assign(Torneos._record(x, j.nombre), { lugar: Util.entero(x.lugar, 'El lugar de ' + j.nombre, { min: 0 }) || j.lugar }, Util.sello(user));
+      o[j.id] = Object.assign(Torneos._record(x, j.nombre), { lugar: Util.entero(x.lugar, 'El lugar de ' + j.nombre, { min: 0 }) || j.lugar, nacimiento: anios[j.popId] || j.nacimiento || 0 }, Util.sello(user));
       return o;
     }, {}));
     const ref = Torneos._subirTdf(tdf, t);
@@ -472,7 +485,7 @@ const Torneos = {
       const jugadores = (porTorneo[t.id] || []).map((j) => {
         const c = cli[j.clienteId];
         const r = { id: j.id, popId: j.popId, nombre: j.nombre, lugar: j.lugar, sinCosto: j.sinCosto, clienteId: j.clienteId,
-          nombrePila: j.nombrePila || '', apellido: j.apellido || '', w: j.w || 0, l: j.l || 0, t: j.t || 0, principal: j.principal || '', secundario: j.secundario || '', cliente: c ? c.nombre : '', monto: 0, comision: 0, estado: j.sinCosto ? 'sin_costo' : 'sin_ticket', ticketId: '', ventaId: '', pagadoPor: '', debe: 0 };
+          nombrePila: j.nombrePila || '', apellido: j.apellido || '', w: j.w || 0, l: j.l || 0, t: j.t || 0, principal: j.principal || '', secundario: j.secundario || '', nacimiento: j.nacimiento || 0, cliente: c ? c.nombre : '', monto: 0, comision: 0, estado: j.sinCosto ? 'sin_costo' : 'sin_ticket', ticketId: '', ventaId: '', pagadoPor: '', debe: 0 };
         const e = enTicket[j.id];
         if (!e || j.sinCosto) return r;
         const tk = e.ticket;

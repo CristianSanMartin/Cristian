@@ -642,8 +642,8 @@ const TDF = `<?xml version="1.0" encoding="UTF-8"?>
 <tournament type="2" stage="5" version="1.86" gametype="TRADING_CARD_GAME" mode="CUSTOM">
   <data><name>Chill 01-11</name><id></id><city>Santiago</city><startdate>11/01/2030</startdate></data>
   <players>
-    <player userid="9001"><firstname>Ana</firstname><lastname>Rojas</lastname></player>
-    <player userid="9002"><firstname>Beto</firstname><lastname>Díaz</lastname></player>
+    <player userid="9001"><firstname>Ana</firstname><lastname>Rojas</lastname><birthdate>01/15/2001</birthdate></player>
+    <player userid="9002"><firstname>Beto</firstname><lastname>Díaz</lastname><birthdate>06/30/1990</birthdate></player>
     <player userid="9003"><firstname>Carla</firstname><lastname>.</lastname></player>
   </players>
   <pods><pod><rounds>
@@ -683,6 +683,25 @@ test("torneos: subir el .tdf, cuadrar clientes, cobrar juntos en la caja, premio
     const fila = page.locator("#view tr.fila-compra", { hasText: "Chill 01-11" });
     assert.match(await fila.textContent(), /3.*\$24\.000.*\$24\.000/s);
     assert.equal(await page.locator(".detalle-row .badge", { hasText: "Por cobrar" }).count(), 3);
+
+    // Informe de jugadores (año de nacimiento del .tdf): por fecha y sin repetir.
+    const leerCsv = async (tipo) => {
+      await page.click('[data-action="informeJugadores"]');
+      const im = modal(page);
+      await im.locator('[name="desde"]').fill(creado.fecha);
+      await im.locator('[name="hasta"]').fill(creado.fecha);
+      await im.locator('[name="tipo"]').selectOption(tipo);
+      assert.match(await im.locator("[data-inf-jug]").textContent(), /^1 torneo · 3 participaciones · 3 jugadores distintos/);
+      const [dl] = await Promise.all([page.waitForEvent("download"), im.locator('button[type="submit"]').click()]);
+      return fs.readFileSync(await dl.path(), "utf8").replace(/^\uFEFF/, "").trim().split("\n");
+    };
+    const porFecha = await leerCsv("fecha");
+    assert.equal(porFecha[0], "Fecha;Torneo;Player ID;Nombre;Lugar;Récord (V-D-E);Año de nacimiento");
+    assert.equal(porFecha.length, 4);
+    assert.ok(porFecha.some((l) => /;9001;Ana Rojas;.*;2001$/.test(l)), porFecha.join("|"));
+    assert.ok(porFecha.some((l) => /;9003;Carla;.*;$/.test(l)), "sin fecha de nacimiento en el .tdf: vacío");
+    const unicos = await leerCsv("unicos");
+    assert.deepEqual(unicos, ["Player ID;Nombre;Año de nacimiento", "9001;Ana Rojas;2001", "9002;Beto Díaz;1990", "9003;Carla;"]);
 
     // Premios: varios a la vez, elegidos como en la caja (sin lugar), a PVP editable
     await page.click('.detalle-row [data-action="agregarPremio"]');

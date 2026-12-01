@@ -1776,6 +1776,13 @@ test("story del top 5: récord y .tdf guardado al crear, subir .tdf después, Po
   t = s.ok("bootstrap").data.torneos.find(x => x.id === r.id);
   assert.notEqual(t.tdf, anterior);
   assert.deepEqual([t.jugadores[0].w, t.jugadores[0].t, t.jugadores[1].w], [4, 0, 2]);
+  assert.deepEqual(t.jugadores.map(j => j.nacimiento), [0, 0], "el .tdf sin <birthdate> no trae año");
+  // Con <birthdate> (MM/DD/AAAA): el año queda en el jugador (crear y volver a subir).
+  const tdfNac = { nombre: "chill.tdf", texto: '<?xml version="1.0"?><tournament type="2"><players><player userid="2001"><firstname>Ana</firstname><birthdate>03/09/2004</birthdate></player><player userid="2002"><firstname>Beto</firstname></player></players></tournament>' };
+  s.ok("tdfTorneo", { id: r.id, tdf: tdfNac, jugadores: [{ popId: "2001", nombrePila: "Ana", apellido: "Rojas", w: 4, l: 0, t: 0, lugar: 1 }] });
+  assert.deepEqual(s.ok("bootstrap").data.torneos.find(x => x.id === r.id).jugadores.map(j => j.nacimiento), [2004, 0]);
+  const r2 = s.ok("crearTorneo", { ...base, nombre: "Chill 26-10", fecha: "2026-10-26", jugadores, tdf: tdfNac }).result;
+  assert.deepEqual(s.ok("bootstrap").data.torneos.find(x => x.id === r2.id).jugadores.map(j => j.nacimiento), [2004, 0]);
 
   // Biblioteca: agregar, subir imagen, leerla para el canvas, quitarla y eliminar.
   assert.match(errorDe(s.call("agregarPokemon", { nombre: "charizard" })), /ya está/);

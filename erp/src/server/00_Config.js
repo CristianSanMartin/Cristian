@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.43.1',
+  version: '2.44.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -227,6 +227,8 @@ const SCHEMA = {
       id: 's', torneoId: 's', popId: 's', nombre: 's', clienteId: 's', lugar: 'n', sinCosto: 'b',
       // Nombre y apellido como vienen en el .tdf, récord (victorias, derrotas, empates) y Pokémon del mazo.
       nombrePila: 's', apellido: 's', w: 'n', l: 'n', t: 'n', principal: 's', secundario: 's',
+      // Año de nacimiento (del <birthdate> del .tdf; 0 = sin dato). Para el informe de jugadores.
+      nacimiento: 'n',
     }, AUDIT_COLS),
   },
   /** Biblioteca de Pokémon para la Story del Top 5 (POK-0001): nombre e imagen en Drive ("drive:<id>"). */

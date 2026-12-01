@@ -102,6 +102,62 @@
   GS.temporadaPorDefecto = () => (torneos().find((t) => t.temporada) || {}).temporada || 'Temporada 2026';
   GS.actions.subirTdf = () => document.getElementById('tdf-input').click();
 
+  /* ---------- informe de jugadores (CSV para Excel) ---------- */
+
+  /**
+   * Jugadores de los torneos entre dos fechas: una fila por participación (fecha, torneo, Player ID, nombre,
+   * lugar, récord, año de nacimiento) o sin repetir (Player ID, nombre y año de nacimiento).
+   */
+  GS.actions.informeJugadores = () => {
+    const ts = torneos().filter((t) => t.jugadores.length);
+    const fechas = ts.map((t) => t.fecha).sort();
+    GS.formModal({
+      title: 'Informe de jugadores',
+      submitLabel: 'Descargar',
+      fields: () => '<div class="form-grid">' +
+        '<div class="form-field"><label>Desde</label><input type="date" name="desde" value="' + esc(fechas[0] || data().hoy) + '"></div>' +
+        '<div class="form-field"><label>Hasta</label><input type="date" name="hasta" value="' + esc(data().hoy) + '"></div>' +
+        '<div class="form-field full"><label>Tipo</label><select name="tipo">' + GS.options([
+          { value: 'fecha', label: 'Por fecha: una fila por jugador en cada torneo' },
+          { value: 'unicos', label: 'Sin repetir: Player ID, nombre y año de nacimiento' }], 'fecha') + '</select></div></div>' +
+        '<p class="hint" data-inf-jug></p><p class="hint">Se descarga como archivo CSV (se abre en Excel). El año de nacimiento sale del .tdf de cada torneo.</p>',
+      onMount: (form) => {
+        const upd = () => {
+          const v = { desde: form.elements.desde.value, hasta: form.elements.hasta.value };
+          const sel = ts.filter((t) => (!v.desde || t.fecha >= v.desde) && (!v.hasta || t.fecha <= v.hasta));
+          const ids = new Set(); sel.forEach((t) => t.jugadores.forEach((j) => ids.add(j.popId || j.nombre)));
+          form.querySelector('[data-inf-jug]').textContent = sel.length + (sel.length === 1 ? ' torneo' : ' torneos') + ' · ' + sel.reduce((n, t) => n + t.jugadores.length, 0) + ' participaciones · ' + ids.size + ' jugadores distintos';
+        };
+        form.addEventListener('input', upd); upd();
+      },
+      onSubmit: (v) => {
+        if (v.desde && v.hasta && v.desde > v.hasta) throw new Error('La fecha "desde" es posterior a "hasta".');
+        const sel = ts.filter((t) => (!v.desde || t.fecha >= v.desde) && (!v.hasta || t.fecha <= v.hasta)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+        if (!sel.length) throw new Error('No hay torneos en ese rango de fechas.');
+        const nombre = (j) => [j.nombrePila, j.apellido].filter(Boolean).join(' ') || j.nombre;
+        const rango = (v.desde || fechas[0]) + '_' + (v.hasta || data().hoy);
+        if (v.tipo === 'unicos') {
+          // Un jugador por Player ID (el nombre y el año del torneo más reciente que lo tenga).
+          const p = {};
+          sel.forEach((t) => t.jugadores.forEach((j) => {
+            const k = j.popId || 'sin-id:' + GS.norm(nombre(j));
+            p[k] = { id: j.popId || '', nombre: nombre(j), anio: j.nacimiento || (p[k] && p[k].anio) || '' };
+          }));
+          const filas = Object.values(p).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+          GS.downloadCsv('jugadores-' + rango + '.csv', ['Player ID', 'Nombre', 'Año de nacimiento'], filas.map((x) => [x.id, x.nombre, x.anio]));
+          GS.toast(filas.length + ' jugadores descargados');
+        } else {
+          const filas = [];
+          sel.forEach((t) => t.jugadores.slice().sort((a, b) => (a.lugar || 999) - (b.lugar || 999)).forEach((j) => {
+            filas.push([fmt.date(t.fecha), t.nombre, j.popId || '', nombre(j), j.lugar || '', j.w + j.l + j.t ? j.w + '-' + j.l + '-' + j.t : '', j.nacimiento || '']);
+          }));
+          GS.downloadCsv('jugadores-por-fecha-' + rango + '.csv', ['Fecha', 'Torneo', 'Player ID', 'Nombre', 'Lugar', 'Récord (V-D-E)', 'Año de nacimiento'], filas);
+          GS.toast(filas.length + ' participaciones descargadas');
+        }
+      },
+    });
+  };
+
   function importar(tdf) {
     const formatos = Array.from(new Set(data().catalogos.formatosTorneo.concat(torneos().map((t) => t.formato))));
     const formato0 = torneos()[0] ? torneos()[0].formato : formatos[0] || '';
@@ -196,7 +252,7 @@
       const cabecera =
         '<div class="page-head"><div><h1>Torneos</h1><p>' + (story ? 'Imagen del Top 5 de un torneo para la Story de Instagram (1080 × 1920): elige el torneo, el Pokémon de cada jugador y descárgala.'
           : 'Sube el archivo .tdf de TOM: los jugadores quedan por cobrar en la caja del día. Agrega premios del inventario y el pago al juez para ver el margen.') + '</p></div>' +
-        (op && !story ? '<div class="btn-row"><button class="btn" data-action="subirTdf">' + GS.icon('plus', 2.4) + 'Subir torneo (.tdf)</button><input type="file" id="tdf-input" accept=".tdf,.xml,text/xml" hidden></div>' : '') + '</div>' +
+        (op && !story ? '<div class="btn-row"><button class="btn ghost" data-action="informeJugadores">' + GS.icon('download') + 'Informe de jugadores</button><button class="btn" data-action="subirTdf">' + GS.icon('plus', 2.4) + 'Subir torneo (.tdf)</button><input type="file" id="tdf-input" accept=".tdf,.xml,text/xml" hidden></div>' : '') + '</div>' +
         (op ? '<div class="tabs">' + tab('lista', 'Torneos') + tab('story', 'Story IG') + '</div>' : '');
       if (story) {
         el.innerHTML = cabecera + '<div id="trn-story"></div>';
