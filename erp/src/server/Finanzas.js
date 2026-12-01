@@ -35,6 +35,46 @@ const Finanzas = {
     return res;
   },
 
+  /**
+   * Cada préstamo de una persona con lo que se le ha pagado: los abonos con referencia a un préstamo (MOV-…) van
+   * a ese; los demás (anteriores a separarlos) pagan primero el más antiguo. [{ id, fecha, monto, pagado, saldo }]
+   */
+  detallePrestamos(nombre) {
+    const k = Util.normalizar(nombre);
+    const movs = Db.all('Finanzas').filter((m) => !m.anulado && Util.normalizar(m.subcategoria) === k && (m.categoria === 'prestamo' || m.categoria === 'pago_prestamo'));
+    const lista = movs.filter((m) => m.categoria === 'prestamo').sort((a, b) => (String(a.fecha) + a.id).localeCompare(String(b.fecha) + b.id))
+      .map((m) => ({ id: m.id, fecha: m.fecha, monto: m.monto, pagado: 0, notas: m.notas || '' }));
+    const porId = {};
+    lista.forEach((x) => { porId[x.id] = x; });
+    let libre = 0;
+    movs.filter((m) => m.categoria === 'pago_prestamo').forEach((m) => { if (porId[m.referencia]) porId[m.referencia].pagado += m.monto; else libre += m.monto; });
+    lista.forEach((x) => { const u = Math.min(libre, Math.max(0, x.monto - x.pagado)); x.pagado += u; libre -= u; });
+    return lista.map((x) => Object.assign(x, { saldo: x.monto - x.pagado }));
+  },
+
+  /**
+   * Abono a lo que se le debe a una persona: a un préstamo en particular o, sin elegir, desde el más antiguo
+   * (un movimiento "Devolución de préstamo" por cada préstamo que toca). p: { nombre, prestamoId, monto, fecha, cuenta, notas }
+   */
+  abonarPrestamo(p, user) {
+    const lista = Finanzas.detallePrestamos(p.nombre).filter((x) => x.saldo > 0);
+    if (!lista.length) throw new AppError('No hay préstamos por pagar de "' + (p.nombre || '') + '".');
+    const debe = lista.reduce((t, x) => t + x.saldo, 0);
+    const destino = p.prestamoId ? lista.filter((x) => x.id === String(p.prestamoId)) : lista;
+    if (p.prestamoId && !destino.length) throw new AppError('El préstamo ' + p.prestamoId + ' no existe o ya está pagado.');
+    const max = destino.reduce((t, x) => t + x.saldo, 0);
+    const monto = Util.entero(p.monto, 'El monto', { requerido: true, min: 1, max: max });
+    let resto = monto;
+    const movs = [];
+    destino.forEach((x) => {
+      if (!resto) return;
+      const parte = Math.min(resto, x.saldo);
+      resto -= parte;
+      movs.push(Finanzas.guardar({ fecha: p.fecha, tipo: 'egreso', categoria: 'pago_prestamo', subcategoria: p.nombre, monto: parte, cuenta: p.cuenta, referencia: x.id, notas: p.notas }, user).id);
+    });
+    return { movimientos: movs, debe: debe - monto };
+  },
+
   /** Un préstamo necesita el nombre de quien prestó; una devolución no puede pasar de lo que se le debe. */
   _validarPrestamo(datos, id) {
     if (datos.categoria !== 'prestamo' && datos.categoria !== 'pago_prestamo') return;

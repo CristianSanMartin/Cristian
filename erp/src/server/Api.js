@@ -95,6 +95,7 @@ function rutas_() {
     editarVenta: { rol: 'admin', write: true, fn: Ventas.editar },
     reclasificarVenta: { rol: 'admin', write: true, fn: Ventas.reclasificar },
     guardarMovimiento: { rol: 'operador', write: true, fn: Finanzas.guardar },
+    abonarPrestamo: { rol: 'operador', write: true, fn: Finanzas.abonarPrestamo },
     anularMovimiento: { rol: 'admin', write: true, fn: Finanzas.anular },
     movimientoACobroVenta: { rol: 'admin', write: true, fn: Finanzas.aCobroVenta },
     movimientoAPagoFactura: { rol: 'admin', write: true, fn: Finanzas.aPagoFactura },

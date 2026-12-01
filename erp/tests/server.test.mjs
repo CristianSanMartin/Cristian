@@ -1047,6 +1047,18 @@ test("ventas por monto y movimientos de Finanzas", () => {
   // Editar la devolución no cuenta la que se está editando.
   s.ok("guardarMovimiento", { id: dev.id, fecha: "2026-11-08", tipo: "egreso", categoria: "pago_prestamo", subcategoria: "Tío Juan", monto: 500000, cuenta: "banco" });
   assert.deepEqual(s.ok("bootstrap").data.movimientos.filter(m => /prestamo/.test(m.categoria)).map(m => m.categoriaLabel).sort(), ["Pago de préstamo", "Préstamo recibido"]);
+  // Varios préstamos de una persona: el abono va al elegido o se reparte desde el más antiguo.
+  const p1 = s.ok("guardarMovimiento", { fecha: "2026-11-10", tipo: "ingreso", categoria: "prestamo", subcategoria: "Tía Rosa", monto: 100000, cuenta: "banco" }).result;
+  const p2 = s.ok("guardarMovimiento", { fecha: "2026-11-20", tipo: "ingreso", categoria: "prestamo", subcategoria: "Tía Rosa", monto: 50000, cuenta: "banco" }).result;
+  assert.match(errorDe(s.call("abonarPrestamo", { nombre: "Tía Rosa", prestamoId: p2.id, monto: 60000, fecha: "2026-11-25", cuenta: "banco" })), /no puede ser mayor a 50000/);
+  let r = s.ok("abonarPrestamo", { nombre: "tia rosa", prestamoId: p2.id, monto: 20000, fecha: "2026-11-25", cuenta: "banco" }).result;
+  assert.deepEqual([r.movimientos.length, r.debe], [1, 130000]);
+  assert.equal(s.ok("bootstrap").data.movimientos.find(m => m.id === r.movimientos[0]).referencia, p2.id);
+  r = s.ok("abonarPrestamo", { nombre: "Tía Rosa", monto: 120000, fecha: "2026-11-26", cuenta: "caja" }).result;
+  assert.deepEqual([r.movimientos.length, r.debe], [2, 10000], "reparte: 100.000 al primero y 20.000 al segundo");
+  const det = JSON.parse(JSON.stringify(s.run("Finanzas.detallePrestamos('Tía Rosa')").map(x => [x.id, x.saldo])));
+  assert.deepEqual(det, [[p1.id, 0], [p2.id, 10000]]);
+  assert.match(errorDe(s.call("abonarPrestamo", { nombre: "Nadie", monto: 1, fecha: "2026-11-26" })), /No hay préstamos por pagar/);
 });
 
 test("comprobante en PDF de un pago al SII: subir, ver, reemplazar y quitar", () => {

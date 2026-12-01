@@ -762,6 +762,17 @@
       if (m.categoria === 'prestamo') { x.prestado += m.monto; if (m.fecha < x.desde) x.desde = m.fecha; } else x.devuelto += m.monto;
       x.movs++;
     });
+    // Cada préstamo con lo pagado: los abonos con referencia a un préstamo van a ese; los demás, al más antiguo.
+    Object.keys(res).forEach((k) => {
+      const movs = movsVivos().filter((m) => GS.norm(m.subcategoria || '') === k && (m.categoria === 'prestamo' || m.categoria === 'pago_prestamo'));
+      const lista = movs.filter((m) => m.categoria === 'prestamo').sort((a, b) => (a.fecha + a.id).localeCompare(b.fecha + b.id)).map((m) => ({ id: m.id, fecha: m.fecha, monto: m.monto, pagado: 0, notas: m.notas || '' }));
+      const porId = {};
+      lista.forEach((x) => { porId[x.id] = x; });
+      let libre = 0;
+      movs.filter((m) => m.categoria === 'pago_prestamo').forEach((m) => { if (porId[m.referencia]) porId[m.referencia].pagado += m.monto; else libre += m.monto; });
+      lista.forEach((x) => { const u = Math.min(libre, Math.max(0, x.monto - x.pagado)); x.pagado += u; libre -= u; x.saldo = x.monto - x.pagado; });
+      res[k].lista = lista;
+    });
     return Object.keys(res).map((k) => Object.assign({ saldo: res[k].prestado - res[k].devuelto }, res[k]))
       .sort((a, b) => (b.saldo > 0) - (a.saldo > 0) || String(a.desde).localeCompare(String(b.desde)));
   };
@@ -773,7 +784,7 @@
     const op = GS.puede('operador');
     const total = lista.reduce((t, x) => t + x.saldo, 0);
     return '<div class="table-wrap"><table class="data-table" style="min-width:0"><thead><tr><th>Quién prestó</th><th>Desde</th><th class="right">Prestado</th><th class="right">Devuelto</th><th class="right">Por pagar</th><th></th></tr></thead><tbody>' +
-      lista.map((x) => '<tr class="' + (x.saldo ? '' : 'row-muted') + '"><td class="cell-strong">' + esc(x.nombre) + '</td><td class="nowrap">' + fmt.date(x.desde) + '</td>' +
+      lista.map((x) => '<tr class="' + (x.saldo ? '' : 'row-muted') + '"><td class="cell-strong">' + esc(x.nombre) + (x.lista.length > 1 ? '<div class="cell-dim">' + x.lista.length + ' préstamos' + (x.lista.filter((q) => q.saldo > 0).length ? ' · ' + x.lista.filter((q) => q.saldo > 0).length + ' por pagar' : '') + '</div>' : '') + '</td><td class="nowrap">' + fmt.date(x.desde) + '</td>' +
         '<td class="cell-num right">' + fmt.money(x.prestado) + '</td><td class="cell-num right">' + (x.devuelto ? '−' + fmt.money(x.devuelto) : '—') + '</td>' +
         '<td class="cell-num right"><strong class="' + (x.saldo ? 'text-danger' : 'muted') + '">' + (x.saldo ? fmt.money(x.saldo) : 'Pagado') + '</strong></td>' +
         '<td>' + (op && x.saldo ? '<button class="btn small secondary" data-action="devolverPrestamo" data-id="' + esc(x.nombre) + '" title="Registrar un abono a lo que se le debe">Abonar</button>' : '') + '</td></tr>').join('') +
@@ -786,17 +797,28 @@
     const x = GS.prestamos().find((p) => p.nombre === nombre);
     if (!x) return;
     const cuentas = data().catalogos.cuentas;
+    const pend = x.lista.filter((q) => q.saldo > 0);
     GS.formModal({
       title: 'Abono a ' + x.nombre,
       submitLabel: 'Registrar abono',
       fields: () => '<p class="hint">Se le deben <strong>' + fmt.money(x.saldo) + '</strong> (prestado ' + fmt.money(x.prestado) + (x.devuelto ? ', devuelto ' + fmt.money(x.devuelto) : '') + '). Puedes abonar una parte.</p>' +
         '<div class="form-grid">' +
+        // Como el abono de un cliente: elegir el préstamo o repartir desde el más antiguo.
+        '<div class="form-field full"><label>Préstamo</label><select name="prestamoId">' +
+          (pend.length > 1 ? '<option value="">Repartir desde el más antiguo (se le deben ' + fmt.money(x.saldo) + ')</option>' : '') +
+          pend.map((q) => '<option value="' + esc(q.id) + '" data-saldo="' + q.saldo + '">' + esc(q.id) + ' · ' + fmt.date(q.fecha) + ' · prestó ' + fmt.money(q.monto) + ' · debe ' + fmt.money(q.saldo) + (q.notas ? ' · ' + esc(q.notas) : '') + '</option>').join('') + '</select></div>' +
         '<div class="form-field"><label>Monto *</label><input type="number" name="monto" min="1" max="' + x.saldo + '" step="1" value="' + x.saldo + '"></div>' +
         '<div class="form-field"><label>Fecha *</label><input type="date" name="fecha" value="' + esc(data().hoy) + '"></div>' +
         '<div class="form-field"><label>Pagado desde</label><select name="cuenta">' + GS.options(Object.keys(cuentas).filter((k) => k !== 'tuu').map((k) => ({ value: k, label: cuentas[k] })), 'banco') + '</select></div>' +
         '<div class="form-field"><label>Notas</label><input name="notas" maxlength="300"></div></div>',
-      onSubmit: (v) => GS.mutate('guardarMovimiento', { fecha: v.fecha, tipo: 'egreso', categoria: 'pago_prestamo', subcategoria: x.nombre, monto: v.monto, cuenta: v.cuenta, notas: v.notas },
-        () => { const r = GS.prestamos().find((p) => p.nombre === x.nombre); return 'Abono registrado' + (r && r.saldo > 0 ? ' · aún se le deben ' + fmt.money(r.saldo) : ' · préstamo saldado'); }),
+      onMount: (form) => form.elements.prestamoId.addEventListener('change', () => {
+        const op = form.elements.prestamoId.selectedOptions[0];
+        const max = op && op.dataset.saldo ? Number(op.dataset.saldo) : x.saldo;
+        form.elements.monto.max = max;
+        form.elements.monto.value = max;
+      }),
+      onSubmit: (v) => GS.mutate('abonarPrestamo', { nombre: x.nombre, prestamoId: v.prestamoId, fecha: v.fecha, monto: v.monto, cuenta: v.cuenta, notas: v.notas },
+        (r) => 'Abono registrado' + (r.movimientos.length > 1 ? ' en ' + r.movimientos.length + ' préstamos' : '') + (r.debe > 0 ? ' · aún se le deben ' + fmt.money(r.debe) : ' · préstamo saldado')),
     });
   };
 
