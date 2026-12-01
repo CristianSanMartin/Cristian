@@ -776,16 +776,28 @@
       lista.map((x) => '<tr class="' + (x.saldo ? '' : 'row-muted') + '"><td class="cell-strong">' + esc(x.nombre) + '</td><td class="nowrap">' + fmt.date(x.desde) + '</td>' +
         '<td class="cell-num right">' + fmt.money(x.prestado) + '</td><td class="cell-num right">' + (x.devuelto ? '−' + fmt.money(x.devuelto) : '—') + '</td>' +
         '<td class="cell-num right"><strong class="' + (x.saldo ? 'text-danger' : 'muted') + '">' + (x.saldo ? fmt.money(x.saldo) : 'Pagado') + '</strong></td>' +
-        '<td>' + (op && x.saldo ? '<button class="btn small secondary" data-action="devolverPrestamo" data-id="' + esc(x.nombre) + '">Devolver</button>' : '') + '</td></tr>').join('') +
+        '<td>' + (op && x.saldo ? '<button class="btn small secondary" data-action="devolverPrestamo" data-id="' + esc(x.nombre) + '" title="Registrar un abono a lo que se le debe">Abonar</button>' : '') + '</td></tr>').join('') +
       '</tbody><tfoot><tr><td colspan="4" class="right">Total por pagar</td><td class="cell-num right"><strong>' + fmt.money(total) + '</strong></td><td></td></tr></tfoot></table></div>' +
       '<p class="table-note">Préstamos sin interés (familiares, socios). No son venta ni gasto: entran y salen de la caja sin cambiar la ganancia. Los gastos que se pagan con esa plata se registran como siempre (GAV, GOPM…). ' +
       'Los aportes de capital van aparte, en "Patrimonio · aporte de capital".</p>';
   };
+  // Abonar a un préstamo (como el abono de un cliente): monto (por defecto lo que se debe), fecha y desde qué cuenta.
   GS.actions.devolverPrestamo = (nombre) => {
     const x = GS.prestamos().find((p) => p.nombre === nombre);
     if (!x) return;
-    formMovimiento(null, { titulo: 'Devolver préstamo a ' + x.nombre, tipo: 'egreso', categoria: 'pago_prestamo', subcategoria: x.nombre, monto: x.saldo,
-      ayuda: 'Se le deben ' + fmt.money(x.saldo) + ' a ' + esc(x.nombre) + '. Puedes devolver una parte: cambia el monto.' });
+    const cuentas = data().catalogos.cuentas;
+    GS.formModal({
+      title: 'Abono a ' + x.nombre,
+      submitLabel: 'Registrar abono',
+      fields: () => '<p class="hint">Se le deben <strong>' + fmt.money(x.saldo) + '</strong> (prestado ' + fmt.money(x.prestado) + (x.devuelto ? ', devuelto ' + fmt.money(x.devuelto) : '') + '). Puedes abonar una parte.</p>' +
+        '<div class="form-grid">' +
+        '<div class="form-field"><label>Monto *</label><input type="number" name="monto" min="1" max="' + x.saldo + '" step="1" value="' + x.saldo + '"></div>' +
+        '<div class="form-field"><label>Fecha *</label><input type="date" name="fecha" value="' + esc(data().hoy) + '"></div>' +
+        '<div class="form-field"><label>Pagado desde</label><select name="cuenta">' + GS.options(Object.keys(cuentas).filter((k) => k !== 'tuu').map((k) => ({ value: k, label: cuentas[k] })), 'banco') + '</select></div>' +
+        '<div class="form-field"><label>Notas</label><input name="notas" maxlength="300"></div></div>',
+      onSubmit: (v) => GS.mutate('guardarMovimiento', { fecha: v.fecha, tipo: 'egreso', categoria: 'pago_prestamo', subcategoria: x.nombre, monto: v.monto, cuenta: v.cuenta, notas: v.notas },
+        () => { const r = GS.prestamos().find((p) => p.nombre === x.nombre); return 'Abono registrado' + (r && r.saldo > 0 ? ' · aún se le deben ' + fmt.money(r.saldo) : ' · préstamo saldado'); }),
+    });
   };
 
   /* ---------- formulario ---------- */

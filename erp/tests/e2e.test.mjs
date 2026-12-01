@@ -501,10 +501,13 @@ test("venta por monto y Finanzas", { skip }, async () => {
     await modal(page).locator('button[type="submit"]').click();
     await toast(page, /Movimiento MOV-\d{5} registrado/);
     await page.click('[data-action="tab"][data-id="finanzas.prestamos"]');
+    assert.equal((await page.locator('[data-action="devolverPrestamo"][data-id="Tío Juan"]').textContent()).trim(), "Abonar");
     await page.click('[data-action="devolverPrestamo"][data-id="Tío Juan"]');
+    assert.match(await modal(page).locator(".modal-title, h2, h3").first().textContent(), /Abono a Tío Juan/);
     assert.equal(await modal(page).locator('[name="monto"]').inputValue(), "300000");
     await modal(page).locator('[name="monto"]').fill("100000");
     await modal(page).locator('button[type="submit"]').click();
+    await toast(page, /Abono registrado · aún se le deben \$200\.000/);
     await page.waitForSelector("#fin-cuerpo td:has-text('−$100.000')");
     assert.match(await page.locator("#fin-cuerpo tbody").textContent(), /Tío Juan.*\$300\.000.*−\$100\.000.*\$200\.000/s);
     await page.click('[data-nav="dashboard"]');
