@@ -37,6 +37,16 @@
         { a: '#2b2f34', b: '#1d2024', num: '#ffffff', border: '#17a05d' },
       ],
     },
+    playa: {
+      tints: ['#ffd23f', '#1fd1c1', '#ff6f61', '#e9c46a', '#1e88e5'],
+      tiers: [
+        { a: '#ffe27a', b: '#f2b705', num: '#141005', border: '#ffd23f' },
+        { a: '#6ff0e2', b: '#0f9488', num: '#06201d', border: '#1fd1c1' },
+        { a: '#ff9a8f', b: '#d9473a', num: '#ffffff', border: '#ff6f61' },
+        { a: '#2b2f34', b: '#1d2024', num: '#ffffff', border: '#e9c46a' },
+        { a: '#2b2f34', b: '#1d2024', num: '#ffffff', border: '#1e88e5' },
+      ],
+    },
   };
   const FUENTES = 'https://fonts.googleapis.com/css2?family=Anton&family=Saira+Condensed:wght@600;800&family=Montserrat:wght@600;700&display=swap';
 
@@ -431,7 +441,7 @@
         '</div></div>' +
         '<h3 class="section-title">3 · Fondo</h3><div class="panel story-card">' +
           '<div class="form-field" style="margin-bottom:10px;"><label>Colores de las posiciones</label><select data-story-ev="tema">' +
-            GS.options([{ value: '', label: 'GS Prime (oro, plata, bronce)' }, { value: 'navidad', label: 'Navidad clásica (oro, rojo, verde)' }], st.ev.tema || '') + '</select></div>' +
+            GS.options([{ value: '', label: 'GS Prime (oro, plata, bronce)' }, { value: 'navidad', label: 'Navidad clásica (oro, rojo, verde)' }, { value: 'playa', label: 'Playa (oro, turquesa, coral)' }], st.ev.tema || '') + '</select></div>' +
           '<div class="story-fondos">' + fondosHtml() + '</div>' +
           '<input type="file" id="story-fondo-file" accept="image/png,image/jpeg,image/webp" hidden>' +
           '<div class="story-add" style="margin-top:10px;"><input data-story-fondo-nombre placeholder="Nombre del fondo (ej. Navidad)" maxlength="60" aria-label="Nombre del fondo nuevo">' +

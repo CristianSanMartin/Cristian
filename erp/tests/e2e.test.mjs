@@ -879,6 +879,7 @@ test("Story IG (Top 5): Pokémon con imagen, vista previa, guardar y descargar e
     await page.click('[data-action="storyGuardar"]');
     await page.waitForFunction(() => GS.state.data.torneos.find((t) => t.jugadores.length).tema === "navidad");
     assert.equal(await page.inputValue('[data-story-ev="tema"]'), "navidad");
+    assert.deepEqual(await page.$$eval('[data-story-ev="tema"] option', (o) => o.map((x) => x.value)), ["", "navidad", "playa"]);
     // Bajo el nombre, la cantidad de jugadores del .tdf.
     const nJug = await page.evaluate(() => { const t = GS.state.data.torneos.find((x) => x.jugadores.length); return t.jugadores.filter((j) => j.lugar).length || t.jugadores.length; });
     assert.match(await page.locator("[data-story-jugadores]").textContent(), new RegExp("^" + nJug + " jugadores"));

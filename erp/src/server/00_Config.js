@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.43.0',
+  version: '2.43.1',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -216,7 +216,7 @@ const SCHEMA = {
       fondo: 's', oscurecer: 'n',
       // Nombre de la liga en la Story (Liga The Chill, Liga GS Prime u otro que se agregue).
       nombreStory: 's',
-      // Colores de las posiciones en la Story ('' = GS Prime, 'navidad').
+      // Colores de las posiciones en la Story ('' = GS Prime, 'navidad', 'playa').
       tema: 's',
     }, AUDIT_COLS),
   },
@@ -302,7 +302,7 @@ const JUEGOS_SINGLES = ['Pokémon', 'MyL'];
 /** Nombres fijos de la liga en la Story IG; los que se agreguen salen de los torneos ya guardados. */
 const LIGAS_STORY = ['Liga The Chill', 'Liga GS Prime'];
 /** Temas de colores de la Story IG ('' = GS Prime). */
-const TEMAS_STORY = ['', 'navidad'];
+const TEMAS_STORY = ['', 'navidad', 'playa'];
 /** Bazar: qué se vendió. */
 const TIPOS_BAZAR = ['Bebida', 'Snack'];
 /**
