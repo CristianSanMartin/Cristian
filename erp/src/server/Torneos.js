@@ -355,6 +355,7 @@ const Torneos = {
       fondo: p.fondo ? Fondos.requerir(p.fondo).id : '',
       oscurecer: p.oscurecer === '' || p.oscurecer == null ? 0 : Util.entero(p.oscurecer, 'Oscurecer el fondo', { min: 0, max: 80 }),
       nombreStory: Util.texto(p.nombreStory, 'El nombre en la imagen', { max: 80 }),
+      tema: p.tema ? Util.opcion(p.tema, 'El tema de colores', TEMAS_STORY) : '',
     };
   },
 

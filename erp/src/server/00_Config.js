@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.42.0',
+  version: '2.43.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -216,6 +216,8 @@ const SCHEMA = {
       fondo: 's', oscurecer: 'n',
       // Nombre de la liga en la Story (Liga The Chill, Liga GS Prime u otro que se agregue).
       nombreStory: 's',
+      // Colores de las posiciones en la Story ('' = GS Prime, 'navidad').
+      tema: 's',
     }, AUDIT_COLS),
   },
   /** Jugador de un torneo (TJ-000001): Player ID de Play! Pokémon, cliente, lugar final y si juega sin costo. */
@@ -299,6 +301,8 @@ const CATEGORIAS_VENTA = ['Singles', 'Torneo', 'Sobres sueltos', 'Bazar', 'Acces
 const JUEGOS_SINGLES = ['Pokémon', 'MyL'];
 /** Nombres fijos de la liga en la Story IG; los que se agreguen salen de los torneos ya guardados. */
 const LIGAS_STORY = ['Liga The Chill', 'Liga GS Prime'];
+/** Temas de colores de la Story IG ('' = GS Prime). */
+const TEMAS_STORY = ['', 'navidad'];
 /** Bazar: qué se vendió. */
 const TIPOS_BAZAR = ['Bebida', 'Snack'];
 /**

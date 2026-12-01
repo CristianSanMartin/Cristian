@@ -25,6 +25,19 @@
     { a: '#2b2f34', b: '#1d2024', num: '#e8e8e8', border: '#35506f' },
     { a: '#2b2f34', b: '#1d2024', num: '#e8e8e8', border: '#2c5a55' },
   ];
+  // Temas de colores de las posiciones (glow del Pokémon y franja del número). '' = colores de siempre.
+  const TEMAS = {
+    navidad: {
+      tints: ['#ffd23f', '#e8263b', '#1db954', '#c8102e', '#17a05d'],
+      tiers: [
+        { a: '#ffe27a', b: '#f2b705', num: '#141005', border: '#ffd23f' },
+        { a: '#ff5a6a', b: '#a8101f', num: '#ffffff', border: '#e8263b' },
+        { a: '#43dd77', b: '#0f6a33', num: '#ffffff', border: '#1db954' },
+        { a: '#2b2f34', b: '#1d2024', num: '#ffffff', border: '#c8102e' },
+        { a: '#2b2f34', b: '#1d2024', num: '#ffffff', border: '#17a05d' },
+      ],
+    },
+  };
   const FUENTES = 'https://fonts.googleapis.com/css2?family=Anton&family=Saira+Condensed:wght@600;800&family=Montserrat:wght@600;700&display=swap';
 
   /* ---------- estado de la pantalla ---------- */
@@ -50,7 +63,7 @@
     st.ligaNueva = false;
     // Nombre de la liga en la imagen: el guardado en el torneo; si no, se deduce del nombre (The Chill o GS Prime).
     st.ev = { tipoEvento: (t && t.tipoEvento) || 'Liga Pokémon', nombre: t ? t.nombreStory || (/chill/i.test(t.nombre) ? 'Liga The Chill' : 'Liga GS Prime') : '', temporada: (t && t.temporada) || GS.temporadaPorDefecto(), categoria: (t && t.categoria) || 'Interno',
-      fondo: (t && t.fondo) || '', oscurecer: (t && t.oscurecer) || 0,
+      fondo: (t && t.fondo) || '', oscurecer: (t && t.oscurecer) || 0, tema: (t && t.tema) || '',
       // Pie de la Story: la fecha del torneo (editable solo para la imagen). La temporada sigue guardada en el torneo.
       fecha: t && t.fecha ? fechaLarga(t.fecha) : '',
       // Jugadores del .tdf (los que traen lugar en el standing; si no hay standing, todos los del torneo).
@@ -263,7 +276,8 @@
   }
   function drawRow(i, p) {
     const x = 66, w = 950, h = 152, y = 576 + i * 200, r = 22;
-    const T = TIERS[i], tint = TINTS[i];
+    const tema = TEMAS[st.ev.tema];
+    const T = (tema ? tema.tiers : TIERS)[i], tint = (tema ? tema.tints : TINTS)[i];
     ctx.save();
     rr(x, y, w, h, r); ctx.clip();
     const body = ctx.createLinearGradient(x, y, x + w, y);
@@ -416,6 +430,8 @@
           '<div class="form-field"><label>Cómo se muestra el Pokémon</label><select data-story-modo="img">' + GS.options([{ value: 'tint', label: 'Silueta del color de la fila' }, { value: 'original', label: 'Imagen original' }], st.imgModo) + '</select></div>' +
         '</div></div>' +
         '<h3 class="section-title">3 · Fondo</h3><div class="panel story-card">' +
+          '<div class="form-field" style="margin-bottom:10px;"><label>Colores de las posiciones</label><select data-story-ev="tema">' +
+            GS.options([{ value: '', label: 'GS Prime (oro, plata, bronce)' }, { value: 'navidad', label: 'Navidad clásica (oro, rojo, verde)' }], st.ev.tema || '') + '</select></div>' +
           '<div class="story-fondos">' + fondosHtml() + '</div>' +
           '<input type="file" id="story-fondo-file" accept="image/png,image/jpeg,image/webp" hidden>' +
           '<div class="story-add" style="margin-top:10px;"><input data-story-fondo-nombre placeholder="Nombre del fondo (ej. Navidad)" maxlength="60" aria-label="Nombre del fondo nuevo">' +
@@ -486,7 +502,7 @@
   /* ---------- acciones ---------- */
 
   GS.actions.storyGuardar = () => GS.mutate('storyTorneo', {
-    id: st.torneoId, tipoEvento: st.ev.tipoEvento, temporada: st.ev.temporada, nombreStory: st.ev.nombre, categoria: st.ev.categoria, fondo: st.ev.fondo, oscurecer: st.ev.oscurecer,
+    id: st.torneoId, tipoEvento: st.ev.tipoEvento, temporada: st.ev.temporada, nombreStory: st.ev.nombre, tema: st.ev.tema, categoria: st.ev.categoria, fondo: st.ev.fondo, oscurecer: st.ev.oscurecer,
     jugadores: st.top.filter((p) => p.id).map((p) => ({ id: p.id, nombrePila: p.nombrePila, apellido: p.apellido, instagram: arroba(p.instagram), w: p.w, l: p.l, t: p.t, principal: p.principal, secundario: p.secundario })),
   }, 'Story guardada en el torneo').then(() => { st.cambios = false; st.ligaNueva = false; GS.render(); }).catch((e) => GS.toast(e.message, true));
 

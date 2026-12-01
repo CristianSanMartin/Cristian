@@ -872,6 +872,13 @@ test("Story IG (Top 5): Pokémon con imagen, vista previa, guardar y descargar e
     assert.equal(await page.inputValue("[data-story-liga]"), "Copa Prueba");
     assert.ok((await page.$$eval("[data-story-liga] option", (o) => o.map((x) => x.textContent))).includes("Copa Prueba"));
     await page.selectOption("[data-story-liga]", "Liga GS Prime");
+    // Tema de colores: Navidad clásica cambia la imagen y se guarda en el torneo.
+    const antes = await page.locator("#story-out").getAttribute("src");
+    await page.selectOption('[data-story-ev="tema"]', "navidad");
+    await page.waitForFunction((a) => document.getElementById("story-out").src !== a, antes);
+    await page.click('[data-action="storyGuardar"]');
+    await page.waitForFunction(() => GS.state.data.torneos.find((t) => t.jugadores.length).tema === "navidad");
+    assert.equal(await page.inputValue('[data-story-ev="tema"]'), "navidad");
     // Bajo el nombre, la cantidad de jugadores del .tdf.
     const nJug = await page.evaluate(() => { const t = GS.state.data.torneos.find((x) => x.jugadores.length); return t.jugadores.filter((j) => j.lugar).length || t.jugadores.length; });
     assert.match(await page.locator("[data-story-jugadores]").textContent(), new RegExp("^" + nJug + " jugadores"));
