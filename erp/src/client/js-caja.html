@@ -232,7 +232,7 @@
         '<td class="cell-num right" data-tk-sub>—</td><td><button type="button" class="btn small ghost" data-tk-quitar title="Quitar">✕</button></td></tr>';
     };
     // Pasada TUU marcada con "+ TUU": fila oculta (se ve como ficha); data-uid = línea por monto a la que sumó.
-    const filaPago = (p, rapido) => '<div class="field-row" data-tk-pago' + (rapido != null ? ' data-rapido data-uid="' + esc(rapido) + '" hidden' : '') + ' style="margin-bottom:6px;"><select name="tkMedio">' + GS.options(Object.keys(medios).map((k) => ({ value: k, label: medios[k] })), p ? p.medio : 'efectivo') + '</select>' +
+    const filaPago = (p, rapido) => '<div class="field-row" data-tk-pago' + (rapido != null ? ' data-rapido data-uid="' + esc(rapido) + '" hidden' : '') + ' style="margin-bottom:6px;"><select name="tkMedio">' + GS.options(Object.keys(medios).map((k) => ({ value: k, label: medios[k] })), p ? p.medio : 'debito') + '</select>' +
       '<input class="price-input" type="number" min="0" step="1" name="tkPagoMonto" value="' + esc(p ? p.monto : '') + '" placeholder="Monto">' +
       '<input class="qty-input" style="width:90px" type="number" min="1" max="48" step="1" name="tkCuotas" value="' + esc(p && p.cuotas ? p.cuotas : 1) + '" title="Cuotas (TUU crédito)" placeholder="Cuotas"' + (p && p.medio === 'credito' ? '' : ' hidden') + '>' +
       '<button type="button" class="btn small ghost" data-tk-quitar-pago title="Quitar">✕</button></div>';

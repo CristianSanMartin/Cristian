@@ -1134,6 +1134,10 @@ test("caja: + TUU dentro de la venta (Enter, pegar varios, quitar) y cerrar la c
     // Una venta en efectivo en el mismo ticket: el pago en efectivo se lleva lo que no cubre TUU.
     await m.locator("[data-tk-add-monto]").click();
     await m.locator('[data-tk-monto]').last().locator('[name="tkMonto"]').fill("5000");
+    // El medio de pago parte en TUU débito (predeterminado): aquí se cambia a efectivo.
+    const medio = m.locator('[data-tk-pago]:not([data-rapido]) [name="tkMedio"]').first();
+    assert.equal(await medio.inputValue(), "debito");
+    await medio.selectOption("efectivo");
     assert.match(await m.locator("[data-tk-cuadre]").textContent(), /Total \$35\.500 · pagos cuadrados/);
     await m.locator('button[type="submit"]').click();
     await toast(page, /Ticket TK-\d{8}-\d{2} registrado/);
