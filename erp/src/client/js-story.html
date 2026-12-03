@@ -59,7 +59,17 @@
   // El @ de Instagram es del cliente ligado al jugador (Clientes); al guardar la Story se actualiza allí.
   const igDe = (clienteId) => { const c = (data().clientes || []).find((x) => x.id === clienteId); return c ? c.instagram || '' : ''; };
   const arroba = (v) => { const s = String(v || '').trim().replace(/^@+/, '').replace(/\s+/g, ''); return s ? '@' + s : ''; };
-  const st = { torneoId: null, ev: {}, top: [0, 1, 2, 3, 4].map(vacio), nombreModo: pref.get('nombreModo', 'full'), imgModo: pref.get('img', 'tint'), cambios: false };
+  const stPoke = { torneoId: null, ev: {}, top: [0, 1, 2, 3, 4].map(vacio), nombreModo: pref.get('nombreModo', 'full'), imgModo: pref.get('img', 'tint'), cambios: false };
+  // Story MyL (Mitos y Leyendas): mismo diseño, pero los datos se escriben a mano (MyL no usa TOM) y el mazo
+  // va como texto. El borrador queda en este navegador hasta que se limpie.
+  const mylNuevo = () => ({
+    myl: true, torneoId: '', cambios: false, nombreModo: pref.get('nombreModo', 'full'), imgModo: 'tint',
+    ev: { tipoEvento: 'Mitos y Leyendas', nombre: 'Liga GS Prime', fecha: '', jugadores: 0, fondo: '', oscurecer: 0, tema: '' },
+    top: [0, 1, 2, 3, 4].map((i) => Object.assign(vacio(), { id: 'myl' + i })),
+  });
+  const stMyl = (() => { try { const b = JSON.parse(localStorage.getItem('story-myl-borrador') || 'null'); if (b && b.ev && b.top) return Object.assign(mylNuevo(), b, { myl: true }); } catch (e) { /* sin borrador */ } return mylNuevo(); })();
+  const guardarBorradorMyl = () => { try { localStorage.setItem('story-myl-borrador', JSON.stringify({ ev: stMyl.ev, top: stMyl.top })); } catch (e) { /* sin almacenamiento */ } };
+  let st = stPoke;
 
   /** Carga el torneo elegido: datos del evento y los 5 primeros lugares con su récord y Pokémon. */
   /** 2026-11-22 → "22 de noviembre de 2026". */
@@ -95,12 +105,14 @@
   const pokePorNombre = (n) => biblioteca().find((p) => GS.norm(p.nombre) === GS.norm(n || ''));
   const clave = (p) => p.id + '|' + p.version;
   function imagenDe(nombre) {
+    if (st.myl) return null;   // MyL: el mazo se escribe con su nombre
     const p = pokePorNombre(nombre);
     if (!p || !p.imagen) return null;
     const im = imgs[clave(p)];
     return im && im.complete && im.naturalWidth ? im : null;
   }
   function pedirImagenes() {
+    if (st.myl) return;
     const faltan = [];
     st.top.forEach((r) => [r.principal, r.secundario].forEach((n) => {
       const p = pokePorNombre(n);
@@ -202,6 +214,7 @@
     corner([[0, 155], [150, 0], [168, 0], [0, 180]], [0, 0], [150, 150]);
     corner([[1080, 1590], [1080, 1640], [860, 1920], [810, 1920]], [1080, 1600], [880, 1880]);
     corner([[1080, 1760], [1080, 1800], [990, 1920], [950, 1920]], [1080, 1770], [980, 1900]);
+    if (st.myl) return;   // la Pokébola es solo de la Story Pokémon
     const cx = 830, cy = 255, R = 268;
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, R, Math.PI, 0); ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fill();
@@ -414,8 +427,57 @@
       : '<p class="hint">La biblioteca está vacía. Agrega el primer Pokémon abajo.</p>';
   }
 
-  /** Pestaña "Story Top 5" de Torneos: dibuja la pantalla en el contenedor. */
-  GS.story = function (el) {
+  /** Filas del Top 5 de MyL: todo a mano, el mazo como texto. */
+  function filasMyl() {
+    return st.top.map((p, i) => '<tr><td class="story-pos">' + (i + 1) + '</td>' +
+      '<td class="story-txt"><input data-story="' + i + '|nombrePila" value="' + esc(p.nombrePila) + '" aria-label="Nombre ' + (i + 1) + '"></td>' +
+      '<td class="story-txt"><input data-story="' + i + '|apellido" value="' + esc(p.apellido) + '" aria-label="Apellido ' + (i + 1) + '"></td>' +
+      ['w', 'l', 't'].map((k) => '<td class="story-num"><input type="number" min="0" step="1" data-story="' + i + '|' + k + '" value="' + p[k] + '" aria-label="' + { w: 'Victorias', l: 'Derrotas', t: 'Empates' }[k] + ' ' + (i + 1) + '"></td>').join('') +
+      '<td class="story-txt"><input data-story="' + i + '|principal" value="' + esc(p.principal) + '" maxlength="40" placeholder="Mazo / raza" aria-label="Mazo ' + (i + 1) + '"></td>' +
+      '<td class="story-txt"><input data-story="' + i + '|secundario" value="' + esc(p.secundario) + '" maxlength="40" placeholder="(opcional)" aria-label="Secundario ' + (i + 1) + '"></td></tr>').join('');
+  }
+  function fondoHtml(n) {
+    return '<h3 class="section-title">' + n + ' · Fondo</h3><div class="panel story-card">' +
+      '<div class="form-field" style="margin-bottom:10px;"><label>Colores de las posiciones</label><select data-story-ev="tema">' +
+        GS.options([{ value: '', label: 'GS Prime (oro, plata, bronce)' }, { value: 'navidad', label: 'Navidad clásica (oro, rojo, verde)' }, { value: 'playa', label: 'Playa (oro, turquesa, coral)' }], st.ev.tema || '') + '</select></div>' +
+      '<div class="story-fondos">' + fondosHtml() + '</div>' +
+      '<input type="file" id="story-fondo-file" accept="image/png,image/jpeg,image/webp" hidden>' +
+      '<div class="story-add" style="margin-top:10px;"><input data-story-fondo-nombre placeholder="Nombre del fondo (ej. Navidad)" maxlength="60" aria-label="Nombre del fondo nuevo">' +
+        '<label class="btn secondary" for="story-fondo-file">' + GS.icon('upload') + 'Subir fondo</label></div>' +
+      (st.ev.fondo ? '<div class="form-field" style="margin-top:10px;"><label>Oscurecer el fondo: <strong data-story-osc>' + (st.ev.oscurecer || 0) + '%</strong></label>' +
+        '<input type="range" min="0" max="80" step="5" data-story-ev="oscurecer" value="' + (st.ev.oscurecer || 0) + '"></div>' : '') +
+      '<p class="hint">Imagen vertical de 1080 × 1920 (si no, se recorta al centro). El fondo reemplaza todo el diseño, incluido el logo; encima se dibujan solo los datos: tipo de evento, TOP 5, nombre del torneo, las 5 filas y la fecha. Deja libre la zona de las filas. Se guarda en Drive para todo el equipo.</p>' +
+    '</div>';
+  }
+  function vistaMyl(el) {
+    el.innerHTML = '<div class="story-wrap" id="story"><div class="story-col">' +
+      '<h3 class="section-title">1 · Datos del torneo</h3><div class="panel story-card"><div class="form-grid">' +
+        '<div class="form-field"><label>Tipo de evento</label><input data-story-ev="tipoEvento" maxlength="40" value="' + esc(st.ev.tipoEvento) + '"></div>' +
+        '<div class="form-field"><label>Nombre del torneo (en la imagen)</label><input data-story-ev="nombre" list="story-ligas" maxlength="80" value="' + esc(st.ev.nombre) + '">' +
+          '<datalist id="story-ligas">' + ligas().map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist></div>' +
+        '<div class="form-field"><label>Fecha (en la imagen)</label><input data-story-ev="fecha" maxlength="60" value="' + esc(st.ev.fecha) + '" placeholder="Ej.: ' + esc(fechaLarga(data().hoy)) + '"></div>' +
+        '<div class="form-field"><label>Jugadores</label><input type="number" min="0" step="1" data-story-ev="jugadores" value="' + (st.ev.jugadores || '') + '" placeholder="Cantidad (aparece bajo el nombre)"></div>' +
+        '<div class="form-field"><label>Nombre que se muestra</label><select data-story-modo="nombre">' + GS.options([{ value: 'first', label: 'Solo nombre' }, { value: 'initial', label: 'Nombre + inicial' }, { value: 'full', label: 'Nombre completo' }], st.nombreModo) + '</select></div>' +
+      '</div><p class="hint">MyL no usa TOM: los datos se escriben a mano. Quedan como borrador en este navegador hasta que uses "Limpiar".</p></div>' +
+      fondoHtml(2) +
+      '<h3 class="section-title">3 · Top 5 y mazos</h3><div class="panel story-card"><div class="table-wrap"><table class="data-table story-tabla"><thead><tr><th class="c-pos">#</th><th>Nombre</th><th>Apellido</th><th class="c-num center" title="Victorias">W</th><th class="c-num center" title="Derrotas">L</th><th class="c-num center" title="Empates">T</th><th>Mazo / raza</th><th>Secundario</th></tr></thead><tbody>' + filasMyl() + '</tbody></table></div>' +
+        '<p class="hint">El mazo se dibuja con su nombre en el color de la fila. Con secundario: 65/35 con corte inclinado.</p></div>' +
+      '</div>' +
+      '<aside class="story-preview"><h3 class="section-title">Vista previa · 1080 × 1920</h3>' +
+        '<div class="story-frame"><img id="story-out" alt="Vista previa de la Story del Top 5 de MyL"></div>' +
+        '<div class="story-actions"><button type="button" class="btn" data-action="storyDescargar">' + GS.icon('download') + 'Descargar PNG</button>' +
+        '<button type="button" class="btn ghost" data-action="storyMylLimpiar">Limpiar</button></div>' +
+      '</aside></div>';
+    cargarFuentes().then(dibujar);
+    dibujar();
+  }
+  GS.actions.storyMylLimpiar = () => GS.confirm({ title: 'Limpiar la Story MyL', message: 'Se borran los datos del torneo y el Top 5 escritos aquí.', confirmLabel: 'Limpiar',
+    onConfirm: () => { Object.assign(stMyl, mylNuevo()); guardarBorradorMyl(); GS.render(); } });
+
+  /** Pestañas "Story IG" y "Story MyL" de Torneos: dibuja la pantalla en el contenedor. */
+  GS.story = function (el, juego) {
+    st = juego === 'myl' ? stMyl : stPoke;
+    if (st.myl) return vistaMyl(el);
     const ts = torneos();
     if (st.torneoId === null || (st.torneoId && !ts.some((t) => t.id === st.torneoId))) cargar(ts[0]);
     const t = ts.find((x) => x.id === st.torneoId);
@@ -471,6 +533,7 @@
   };
 
   const marcarCambios = () => {
+    if (st.myl) { guardarBorradorMyl(); return; }   // MyL: borrador en el navegador (no se guarda en un torneo)
     st.cambios = true;
     const e = document.querySelector('[data-story-estado]');
     if (e && !e.querySelector('.text-gold')) e.insertAdjacentHTML('afterbegin', '<span class="text-gold">Cambios sin guardar.</span> ');
@@ -485,13 +548,14 @@
       if (k === 'principal' || k === 'secundario') pedirImagenes();
       marcarCambios();
     } else if (d.storyEv) {
-      st.ev[d.storyEv] = d.storyEv === 'oscurecer' ? Number(e.target.value) || 0 : e.target.value;
+      st.ev[d.storyEv] = d.storyEv === 'oscurecer' || d.storyEv === 'jugadores' ? Number(e.target.value) || 0 : e.target.value;
       if (d.storyEv === 'oscurecer') { const o = document.querySelector('[data-story-osc]'); if (o) o.textContent = st.ev.oscurecer + '%'; }
       marcarCambios();
     } else if (d.storyModo) {
       st[d.storyModo === 'nombre' ? 'nombreModo' : 'imgModo'] = e.target.value;
       pref.set(d.storyModo === 'nombre' ? 'nombreModo' : 'img', e.target.value);
     } else return;
+    if (st.myl) guardarBorradorMyl();
     programar();
   });
   document.addEventListener('change', (e) => {
@@ -518,13 +582,13 @@
 
   GS.actions.storyDescargar = () => {
     dibujar();
-    const t = torneos().find((x) => x.id === st.torneoId);
+    const t = st.myl ? null : torneos().find((x) => x.id === st.torneoId);
     // Archivo con el nombre del torneo (no el de la liga, que se repite).
-    const slug = GS.norm(t ? t.nombre : st.ev.nombre).replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'torneo';
+    const slug = (st.myl ? 'myl-' : '') + (GS.norm(t ? t.nombre : st.ev.nombre).replace(/[^\w]+/g, '-').replace(/^-|-$/g, '') || 'torneo');
     cv.toBlob((blob) => {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'top5-' + slug + '-' + (t ? t.fecha : 'story') + '.png';
+      a.download = 'top5-' + slug + '-' + (t ? t.fecha : data().hoy) + '.png';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       GS.toast('Imagen lista. Si la descarga no parte, haz clic derecho en la vista previa → Guardar imagen como…');

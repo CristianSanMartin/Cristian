@@ -1382,3 +1382,33 @@ test("caja: informe de venta por familia (día y mes) con gráfico", { skip }, a
     assert.deepEqual(errores, []);
   } finally { await browser.close(); }
 });
+
+test("Story MyL: mismo diseño con datos a mano, borrador y limpiar", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    await page.click('[data-nav="torneos"]');
+    await page.click('[data-action="tab"][data-id="torneos.storymyl"]');
+    assert.equal(await page.inputValue('[data-story-ev="tipoEvento"]'), "Mitos y Leyendas");
+    assert.equal(await page.locator("[data-story-liga]").count(), 0, "sin lista de torneos del .tdf");
+    await page.fill('[data-story-ev="nombre"]', "Liga GS Prime");
+    await page.fill('[data-story-ev="jugadores"]', "12");
+    await page.fill('[data-story="0|nombrePila"]', "Pedro");
+    await page.fill('[data-story="0|apellido"]', "Prueba");
+    await page.fill('[data-story="0|w"]', "4");
+    await page.fill('[data-story="0|principal"]', "Faraones");
+    await page.waitForFunction(() => document.getElementById("story-out").src.length > 1000);
+    // Borrador: se mantiene al cambiar de pestaña y volver.
+    await page.click('[data-action="tab"][data-id="torneos.story"]');
+    assert.equal(await page.inputValue('[data-story-ev="tipoEvento"]'), "Liga Pokémon", "la Story Pokémon no se mezcla");
+    await page.click('[data-action="tab"][data-id="torneos.storymyl"]');
+    assert.equal(await page.inputValue('[data-story="0|principal"]'), "Faraones");
+    assert.equal(await page.inputValue('[data-story-ev="jugadores"]'), "12");
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click('[data-action="storyDescargar"]')]);
+    assert.match(dl.suggestedFilename(), /^top5-myl-liga-gs-prime-\d{4}-\d{2}-\d{2}\.png$/);
+    await page.click('[data-action="storyMylLimpiar"]');
+    await modal(page).locator('button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelector('[data-story="0|principal"]').value === "");
+    assert.deepEqual(errores, []);
+  } finally { await browser.close(); }
+});
