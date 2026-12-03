@@ -1390,6 +1390,7 @@ test("Story MyL: mismo diseño con datos a mano, borrador y limpiar", { skip }, 
     await page.click('[data-nav="torneos"]');
     await page.click('[data-action="tab"][data-id="torneos.storymyl"]');
     assert.equal(await page.inputValue('[data-story-ev="tipoEvento"]'), "Mitos y Leyendas");
+    assert.match(await page.inputValue('[data-story-ev="fecha"]'), /^\d{1,2} de [a-z]+ de \d{4}$/, "fecha de hoy por defecto");
     assert.equal(await page.locator("[data-story-liga]").count(), 0, "sin lista de torneos del .tdf");
     await page.fill('[data-story-ev="nombre"]', "Liga GS Prime");
     await page.fill('[data-story-ev="jugadores"]', "12");

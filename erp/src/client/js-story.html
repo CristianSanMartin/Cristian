@@ -449,6 +449,7 @@
     '</div>';
   }
   function vistaMyl(el) {
+    if (!st.ev.fecha) st.ev.fecha = fechaLarga(data().hoy);   // fecha predeterminada: hoy
     el.innerHTML = '<div class="story-wrap" id="story"><div class="story-col">' +
       '<h3 class="section-title">1 · Datos del torneo</h3><div class="panel story-card"><div class="form-grid">' +
         '<div class="form-field"><label>Tipo de evento</label><input data-story-ev="tipoEvento" maxlength="40" value="' + esc(st.ev.tipoEvento) + '"></div>' +
