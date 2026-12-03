@@ -1798,6 +1798,12 @@ test("story del top 5: récord y .tdf guardado al crear, subir .tdf después, Po
 
   // Biblioteca: agregar, subir imagen, leerla para el canvas, quitarla y eliminar.
   assert.match(errorDe(s.call("agregarPokemon", { nombre: "charizard" })), /ya está/);
+  // Biblioteca de MyL: separada (mismo nombre permitido en cada una) y fuera de la Story Pokémon.
+  const myl = s.ok("agregarPokemon", { nombre: "Charizard", juego: "MyL" }).result;
+  assert.match(errorDe(s.call("agregarPokemon", { nombre: "charizard", juego: "MyL" })), /ya está/);
+  assert.equal(s.ok("bootstrap").data.pokemon.find(x => x.id === myl.id).juego, "MyL");
+  assert.equal(s.ok("bootstrap").data.pokemon.filter(x => x.nombre === "Charizard").length, 2);
+  s.ok("eliminarPokemon", { id: myl.id });
   const kyo = s.ok("agregarPokemon", { nombre: "Kyogre" }).result;
   assert.match(errorDe(s.call("imagenPokemon", { id: kyo.id, archivo: { mime: "image/gif", base64: "R0lG" } })), /JPG, PNG o WEBP/);
   s.ok("imagenPokemon", { id: kyo.id, archivo: { mime: "image/png", base64: "iVBORw0KGgo" } });

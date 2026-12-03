@@ -21,10 +21,15 @@ const Pokemon = {
     return true;
   },
 
+  /** Biblioteca a la que pertenece: '' (Pokémon) o 'MyL'. */
+  _juego(v) { return v === 'MyL' ? 'MyL' : ''; },
+  _mismaBiblioteca(x, juego) { return Pokemon._juego(x.juego) === juego; },
+
   agregar(p, user) {
-    const nombre = Util.texto(p.nombre, 'El nombre del Pokémon', { requerido: true, max: 40 });
-    if (Db.all('Pokemon').some((x) => Util.normalizar(x.nombre) === Util.normalizar(nombre))) throw new AppError(nombre + ' ya está en la biblioteca.');
-    const x = Object.assign({ id: Util.siguienteId('POK', 4), nombre: nombre, imagen: '' }, Util.sello(user, true));
+    const juego = Pokemon._juego(p.juego);
+    const nombre = Util.texto(p.nombre, juego ? 'El nombre' : 'El nombre del Pokémon', { requerido: true, max: 40 });
+    if (Db.all('Pokemon').some((x) => Pokemon._mismaBiblioteca(x, juego) && Util.normalizar(x.nombre) === Util.normalizar(nombre))) throw new AppError(nombre + ' ya está en la biblioteca.');
+    const x = Object.assign({ id: Util.siguienteId('POK', 4), nombre: nombre, imagen: '', juego: juego }, Util.sello(user, true));
     Db.insert('Pokemon', x);
     Audit.log(user, 'crear', 'Pokémon', x.id, { nombre: nombre });
     return { id: x.id, nombre: nombre };
@@ -33,12 +38,14 @@ const Pokemon = {
   /** Cambia el nombre; los torneos que ya lo tienen elegido pasan al nombre nuevo. */
   renombrar(p, user) {
     const x = Pokemon.requerir(p.id);
-    const nombre = Util.texto(p.nombre, 'El nombre del Pokémon', { requerido: true, max: 40 });
-    if (Db.all('Pokemon').some((o) => o.id !== x.id && Util.normalizar(o.nombre) === Util.normalizar(nombre))) throw new AppError(nombre + ' ya está en la biblioteca.');
+    const juego = Pokemon._juego(x.juego);
+    const nombre = Util.texto(p.nombre, juego ? 'El nombre' : 'El nombre del Pokémon', { requerido: true, max: 40 });
+    if (Db.all('Pokemon').some((o) => o.id !== x.id && Pokemon._mismaBiblioteca(o, juego) && Util.normalizar(o.nombre) === Util.normalizar(nombre))) throw new AppError(nombre + ' ya está en la biblioteca.');
     if (nombre === x.nombre) return { id: x.id, nombre: nombre, torneos: 0 };
     const viejo = Util.normalizar(x.nombre);
     const cambios = {};
-    Db.all('Torneo_Jugadores').forEach((j) => {
+    // Los torneos guardados son de Pokémon: un elemento de MyL no los toca.
+    if (!juego) Db.all('Torneo_Jugadores').forEach((j) => {
       const c = {};
       if (Util.normalizar(j.principal) === viejo) c.principal = nombre;
       if (Util.normalizar(j.secundario) === viejo) c.secundario = nombre;
@@ -85,7 +92,7 @@ const Pokemon = {
   },
 
   vista() {
-    return Db.all('Pokemon').map((x) => ({ id: x.id, nombre: x.nombre, imagen: x.imagen || '', version: String(x.actualizadoEn || x.creadoEn || '') }))
+    return Db.all('Pokemon').map((x) => ({ id: x.id, nombre: x.nombre, imagen: x.imagen || '', juego: Pokemon._juego(x.juego), version: String(x.actualizadoEn || x.creadoEn || '') }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   },
 };

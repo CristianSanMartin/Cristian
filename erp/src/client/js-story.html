@@ -11,7 +11,8 @@
   const { esc, fmt } = GS;
   const data = () => GS.state.data;
   const torneos = () => data().torneos || [];
-  const biblioteca = () => data().pokemon || [];
+  // Biblioteca de imágenes del juego de la Story abierta: Pokémon ('' en la hoja) o MyL.
+  const biblioteca = () => (data().pokemon || []).filter((p) => (p.juego || '') === (st.myl ? 'MyL' : ''));
   const fondos = () => data().fondos || [];
 
   /* ---------- diseño (no cambiar: es el de la Story de GS Prime; el logo, con el amarillo del logo oficial) ---------- */
@@ -105,14 +106,12 @@
   const pokePorNombre = (n) => biblioteca().find((p) => GS.norm(p.nombre) === GS.norm(n || ''));
   const clave = (p) => p.id + '|' + p.version;
   function imagenDe(nombre) {
-    if (st.myl) return null;   // MyL: el mazo se escribe con su nombre
     const p = pokePorNombre(nombre);
     if (!p || !p.imagen) return null;
     const im = imgs[clave(p)];
     return im && im.complete && im.naturalWidth ? im : null;
   }
   function pedirImagenes() {
-    if (st.myl) return;
     const faltan = [];
     st.top.forEach((r) => [r.principal, r.secundario].forEach((n) => {
       const p = pokePorNombre(n);
@@ -424,7 +423,7 @@
       (p.imagen ? '<img class="story-thumb" src="' + esc(GS.imagenUrl(p.imagen)) + '" alt="' + esc(p.nombre) + '" loading="lazy">' : '<span class="story-thumb vacia">Sin imagen</span>') +
       '<b>' + esc(p.nombre) + '</b>' +
       '<button type="button" class="story-editar" data-action="storyPokeMenu" data-id="' + esc(p.id) + '" aria-haspopup="true" aria-label="Editar ' + esc(p.nombre) + '">' + GS.icon('edit') + 'Editar</button></div>').join('')
-      : '<p class="hint">La biblioteca está vacía. Agrega el primer Pokémon abajo.</p>';
+      : '<p class="hint">La biblioteca está vacía. Agrega ' + (st.myl ? 'la primera raza o carta' : 'el primer Pokémon') + ' abajo.</p>';
   }
 
   /** Filas del Top 5 de MyL: todo a mano, el mazo como texto. */
@@ -433,8 +432,8 @@
       '<td class="story-txt"><input data-story="' + i + '|nombrePila" value="' + esc(p.nombrePila) + '" aria-label="Nombre ' + (i + 1) + '"></td>' +
       '<td class="story-txt"><input data-story="' + i + '|apellido" value="' + esc(p.apellido) + '" aria-label="Apellido ' + (i + 1) + '"></td>' +
       ['w', 'l', 't'].map((k) => '<td class="story-num"><input type="number" min="0" step="1" data-story="' + i + '|' + k + '" value="' + p[k] + '" aria-label="' + { w: 'Victorias', l: 'Derrotas', t: 'Empates' }[k] + ' ' + (i + 1) + '"></td>').join('') +
-      '<td class="story-txt"><input data-story="' + i + '|principal" value="' + esc(p.principal) + '" maxlength="40" placeholder="Mazo / raza" aria-label="Mazo ' + (i + 1) + '"></td>' +
-      '<td class="story-txt"><input data-story="' + i + '|secundario" value="' + esc(p.secundario) + '" maxlength="40" placeholder="(opcional)" aria-label="Secundario ' + (i + 1) + '"></td></tr>').join('');
+      '<td><select data-story="' + i + '|principal" aria-label="Mazo ' + (i + 1) + '">' + opcionesPoke(p.principal, 'Elegir…') + '</select></td>' +
+      '<td><select data-story="' + i + '|secundario" aria-label="Secundario ' + (i + 1) + '">' + opcionesPoke(p.secundario, 'Ninguno') + '</select></td></tr>').join('');
   }
   function fondoHtml(n) {
     return '<h3 class="section-title">' + n + ' · Fondo</h3><div class="panel story-card">' +
@@ -458,16 +457,24 @@
         '<div class="form-field"><label>Fecha (en la imagen)</label><input data-story-ev="fecha" maxlength="60" value="' + esc(st.ev.fecha) + '" placeholder="Ej.: ' + esc(fechaLarga(data().hoy)) + '"></div>' +
         '<div class="form-field"><label>Jugadores</label><input type="number" min="0" step="1" data-story-ev="jugadores" value="' + (st.ev.jugadores || '') + '" placeholder="Cantidad (aparece bajo el nombre)"></div>' +
         '<div class="form-field"><label>Nombre que se muestra</label><select data-story-modo="nombre">' + GS.options([{ value: 'first', label: 'Solo nombre' }, { value: 'initial', label: 'Nombre + inicial' }, { value: 'full', label: 'Nombre completo' }], st.nombreModo) + '</select></div>' +
+        '<div class="form-field"><label>Cómo se muestra la imagen</label><select data-story-modo="img">' + GS.options([{ value: 'tint', label: 'Silueta del color de la fila' }, { value: 'original', label: 'Imagen original' }], st.imgModo) + '</select></div>' +
       '</div><p class="hint">MyL no usa TOM: los datos se escriben a mano. Quedan como borrador en este navegador hasta que uses "Limpiar".</p></div>' +
       fondoHtml(2) +
       '<h3 class="section-title">3 · Top 5 y mazos</h3><div class="panel story-card"><div class="table-wrap"><table class="data-table story-tabla"><thead><tr><th class="c-pos">#</th><th>Nombre</th><th>Apellido</th><th class="c-num center" title="Victorias">W</th><th class="c-num center" title="Derrotas">L</th><th class="c-num center" title="Empates">T</th><th>Mazo / raza</th><th>Secundario</th></tr></thead><tbody>' + filasMyl() + '</tbody></table></div>' +
-        '<p class="hint">El mazo se dibuja con su nombre en el color de la fila. Con secundario: 65/35 con corte inclinado.</p></div>' +
+        '<p class="hint">El mazo se elige de la biblioteca de MyL (abajo). Sin imagen se dibuja con su nombre. Con secundario: 65/35 con corte inclinado.</p></div>' +
+      '<h3 class="section-title">4 · Biblioteca de MyL</h3><div class="panel story-card">' +
+        '<p class="hint">Razas, cartas o personajes con su imagen. PNG con fondo transparente funciona mejor (sale como silueta del color de la fila); una imagen con fondo se muestra completa como foto. Se guardan en Drive para todo el equipo, aparte de la biblioteca de Pokémon.</p>' +
+        '<div class="story-lib">' + bibliotecaHtml() + '</div>' +
+        '<input type="file" id="story-poke-file" accept="image/png,image/webp,image/jpeg" hidden>' +
+        '<div class="story-add"><input data-story-nuevo placeholder="Nombre (ej. Faraones)" maxlength="40" aria-label="Nombre nuevo de la biblioteca de MyL"><button type="button" class="btn secondary" data-action="storyPokeAgregar">' + GS.icon('plus', 2.4) + 'Agregar</button></div>' +
+      '</div>' +
       '</div>' +
       '<aside class="story-preview"><h3 class="section-title">Vista previa · 1080 × 1920</h3>' +
         '<div class="story-frame"><img id="story-out" alt="Vista previa de la Story del Top 5 de MyL"></div>' +
         '<div class="story-actions"><button type="button" class="btn" data-action="storyDescargar">' + GS.icon('download') + 'Descargar PNG</button>' +
         '<button type="button" class="btn ghost" data-action="storyMylLimpiar">Limpiar</button></div>' +
       '</aside></div>';
+    pedirImagenes();
     cargarFuentes().then(dibujar);
     dibujar();
   }
@@ -598,8 +605,8 @@
   GS.actions.storyPokeAgregar = () => {
     const inp = document.querySelector('[data-story-nuevo]');
     const n = inp.value.trim();
-    if (!n) { GS.toast('Escribe el nombre del Pokémon.', true); return; }
-    GS.mutate('agregarPokemon', { nombre: n }, n + ' agregado: súbele una imagen con el botón ↑').catch((e) => GS.toast(e.message, true));
+    if (!n) { GS.toast(st.myl ? 'Escribe el nombre.' : 'Escribe el nombre del Pokémon.', true); return; }
+    GS.mutate('agregarPokemon', { nombre: n, juego: st.myl ? 'MyL' : '' }, n + ' agregado: súbele una imagen con Editar').catch((e) => GS.toast(e.message, true));
   };
 
   let destino = '';

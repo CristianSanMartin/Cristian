@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.46.0',
+  version: '2.47.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -234,7 +234,8 @@ const SCHEMA = {
   /** Biblioteca de Pokémon para la Story del Top 5 (POK-0001): nombre e imagen en Drive ("drive:<id>"). */
   Pokemon: {
     key: 'id',
-    cols: Object.assign({ id: 's', nombre: 's', imagen: 's' }, AUDIT_COLS),
+    // juego: '' = Pokémon (Story IG), 'MyL' = biblioteca de Mitos y Leyendas (Story MyL).
+    cols: Object.assign({ id: 's', nombre: 's', imagen: 's', juego: 's' }, AUDIT_COLS),
   },
   /**
    * Créditos bancarios (CRE-0001): lo depositado (monto líquido), los gastos iniciales (impuesto, notario) y la deuda

@@ -434,7 +434,7 @@ const Torneos = {
   guardarStory(p, user) {
     const t = Torneos.requerir(p.id);
     const pokes = {};
-    Db.all('Pokemon').forEach((x) => { pokes[Util.normalizar(x.nombre)] = x.nombre; });
+    Db.all('Pokemon').forEach((x) => { if (!x.juego) pokes[Util.normalizar(x.nombre)] = x.nombre; });
     const poke = (v, j) => {
       const n = String(v || '').trim();
       if (!n) return '';

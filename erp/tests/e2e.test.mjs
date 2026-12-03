@@ -1396,11 +1396,17 @@ test("Story MyL: mismo diseño con datos a mano, borrador y limpiar", { skip }, 
     await page.fill('[data-story="0|nombrePila"]', "Pedro");
     await page.fill('[data-story="0|apellido"]', "Prueba");
     await page.fill('[data-story="0|w"]', "4");
-    await page.fill('[data-story="0|principal"]', "Faraones");
+    // Biblioteca de MyL: aparte de la de Pokémon.
+    assert.equal(await page.locator('[data-story="0|principal"] option', { hasText: "Charizard" }).count(), 0, "sin Pokémon en MyL");
+    await page.fill("[data-story-nuevo]", "Faraones");
+    await page.click('[data-action="storyPokeAgregar"]');
+    await page.waitForSelector('.story-poke:has-text("Faraones")');
+    await page.selectOption('[data-story="0|principal"]', "Faraones");
     await page.waitForFunction(() => document.getElementById("story-out").src.length > 1000);
     // Borrador: se mantiene al cambiar de pestaña y volver.
     await page.click('[data-action="tab"][data-id="torneos.story"]');
     assert.equal(await page.inputValue('[data-story-ev="tipoEvento"]'), "Liga Pokémon", "la Story Pokémon no se mezcla");
+    assert.equal(await page.locator('.story-poke:has-text("Faraones")').count(), 0, "la biblioteca de MyL no aparece en la de Pokémon");
     await page.click('[data-action="tab"][data-id="torneos.storymyl"]');
     assert.equal(await page.inputValue('[data-story="0|principal"]'), "Faraones");
     assert.equal(await page.inputValue('[data-story-ev="jugadores"]'), "12");
@@ -1409,6 +1415,7 @@ test("Story MyL: mismo diseño con datos a mano, borrador y limpiar", { skip }, 
     await page.click('[data-action="storyMylLimpiar"]');
     await modal(page).locator('button[type="submit"]').click();
     await page.waitForFunction(() => document.querySelector('[data-story="0|principal"]').value === "");
+    assert.equal(await page.locator('.story-poke:has-text("Faraones")').count(), 1, "limpiar no borra la biblioteca");
     assert.deepEqual(errores, []);
   } finally { await browser.close(); }
 });
