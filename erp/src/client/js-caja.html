@@ -801,6 +801,10 @@
     const file = e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    // Mientras se lee y se procesa el informe, el botón muestra que está trabajando (y no se puede volver a apretar).
+    const btn = document.querySelector('label[for="tuu-archivo"]');
+    const antes = btn ? btn.innerHTML : '';
+    if (btn) { btn.classList.add('procesando'); btn.innerHTML = '<span class="spin-mini" aria-hidden="true"></span>Procesando ' + esc(file.name) + '…'; }
     try {
       const filas = await leerInformeTuu(file);
       const r = await GS.mutate('importarAbonosTuu', { filas: filas });
@@ -816,6 +820,9 @@
       });
     } catch (err) {
       GS.toast(err.message, true);
+    } finally {
+      const b = document.querySelector('label[for="tuu-archivo"]');
+      if (b && b.classList.contains('procesando')) { b.classList.remove('procesando'); b.innerHTML = antes; }
     }
   });
 
