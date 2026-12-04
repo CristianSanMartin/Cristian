@@ -1527,6 +1527,15 @@ test("Story IG: biblioteca de fondos, fondo y oscurecer guardados en el torneo",
   assert.deepEqual(d.fondos.map(x => x.nombre), ["Navidad"]);
   assert.match(d.fondos[0].imagen, /^drive:/);
   assert.equal(s.ok("imagenFondo", { id: f.id }).data, "data:image/jpeg;base64,/9j/4AAQ");
+  // Editar: nombre e imagen (la anterior va a la papelera).
+  const imgAntes = d.fondos[0].imagen;
+  s.ok("editarFondo", { id: f.id, nombre: "Navidad 2026" });
+  s.ok("editarFondo", { id: f.id, archivo: { mime: "image/jpeg", base64: "/9j/NUEVA" } });
+  d = s.ok("bootstrap").data;
+  assert.equal(d.fondos[0].nombre, "Navidad 2026");
+  assert.notEqual(d.fondos[0].imagen, imgAntes);
+  assert.equal(s.ok("imagenFondo", { id: f.id }).data, "data:image/jpeg;base64,/9j/NUEVA");
+  assert.match(errorDe(s.call("editarFondo", { id: f.id, nombre: "" })), /nombre del fondo/);
   assert.match(errorDe(s.call("storyTorneo", { id: t.id, fondo: "FON-9999" })), /ya no está/);
   s.ok("storyTorneo", { id: t.id, tipoEvento: "Liga Pokémon", temporada: "Temporada 2026", categoria: "Interno", fondo: f.id, oscurecer: 40, jugadores: [] });
   let tr = s.ok("bootstrap").data.torneos[0];

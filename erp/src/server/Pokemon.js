@@ -119,6 +119,23 @@ const Fondos = {
     return { id: x.id, nombre: nombre };
   },
 
+  /** Cambia el nombre y/o la imagen (la anterior va a la papelera). p: { id, nombre?, archivo? } */
+  editar(p, user) {
+    const x = Fondos.requerir(p.id);
+    const cambios = {};
+    if (p.nombre !== undefined) cambios.nombre = Util.texto(p.nombre, 'El nombre del fondo', { requerido: true, max: 60 });
+    if (p.archivo) {
+      const img = Imagenes.validar(p.archivo);
+      if (!img) throw new AppError('Elige la imagen del fondo.');
+      cambios.imagen = Imagenes.subir(img, 'Fondo Story · ' + (cambios.nombre || x.nombre));
+    }
+    if (!Object.keys(cambios).length) return { id: x.id, nombre: x.nombre };
+    Db.update('Story_Fondos', x.id, Object.assign(cambios, Util.sello(user)));
+    if (cambios.imagen && x.imagen) Imagenes.papelera(x.imagen);
+    Audit.log(user, 'editar', 'Fondo Story', x.id, { nombre: cambios.nombre || x.nombre, imagen: !!cambios.imagen });
+    return { id: x.id, nombre: cambios.nombre || x.nombre };
+  },
+
   /** Elimina el fondo (la imagen va a la papelera); los torneos que lo usaban vuelven al diseño GS Prime. */
   eliminar(p, user) {
     const x = Fondos.requerir(p.id);

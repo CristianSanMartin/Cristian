@@ -411,10 +411,11 @@
   }
 
   function fondosHtml() {
-    const tarjeta = (id, nombre, img) => '<button type="button" class="story-fondo' + (st.ev.fondo === id ? ' activo' : '') + '" data-action="storyFondo" data-id="' + esc(id) + '" title="' + esc(nombre) + '">' +
-      (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '<span class="story-fondo-gs">GS</span>') + '<b>' + esc(nombre) + '</b></button>';
-    return tarjeta('', 'Diseño GS Prime', '') + fondos().map((f) => tarjeta(f.id, f.nombre, GS.imagenUrl(f.imagen))).join('') +
-      (st.ev.fondo ? '<button type="button" class="btn small ghost text-danger story-fondo-quitar" data-action="storyFondoEliminar" data-id="' + esc(st.ev.fondo) + '">Eliminar este fondo</button>' : '');
+    const tarjeta = (id, nombre, img) => '<div class="story-fondo-item" data-fondo="' + esc(id) + '"><button type="button" class="story-fondo' + (st.ev.fondo === id ? ' activo' : '') + '" data-action="storyFondo" data-id="' + esc(id) + '" title="' + esc(nombre) + '">' +
+      (img ? '<img src="' + esc(img) + '" alt="" loading="lazy">' : '<span class="story-fondo-gs">GS</span>') + '<b>' + esc(nombre) + '</b></button>' +
+      // Como en la biblioteca de Pokémon: Editar abre el menú (cambiar imagen, nombre, eliminar). El diseño GS Prime no se edita.
+      (id ? '<button type="button" class="story-editar" data-action="storyFondoMenu" data-id="' + esc(id) + '" aria-haspopup="true" aria-label="Editar ' + esc(nombre) + '">' + GS.icon('edit') + 'Editar</button>' : '') + '</div>';
+    return tarjeta('', 'Diseño GS Prime', '') + fondos().map((f) => tarjeta(f.id, f.nombre, GS.imagenUrl(f.imagen))).join('');
   }
 
   function bibliotecaHtml() {
@@ -619,6 +620,9 @@
     const f = input.files[0];
     input.value = '';
     if (!f) return;
+    // Reemplazar la imagen de un fondo ya guardado (desde su menú Editar).
+    const reemplazar = fondoDestino;
+    fondoDestino = '';
     const nombreIn = document.querySelector('[data-story-fondo-nombre]');
     const nombre = (nombreIn && nombreIn.value.trim()) || f.name.replace(/\.[^.]+$/, '').slice(0, 60);
     const lector = new FileReader();
@@ -629,7 +633,12 @@
         c.width = W; c.height = H;
         const k = Math.max(W / im.naturalWidth, H / im.naturalHeight);
         c.getContext('2d').drawImage(im, (W - im.naturalWidth * k) / 2, (H - im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
-        GS.mutate('agregarFondo', { nombre: nombre, archivo: { mime: 'image/jpeg', base64: c.toDataURL('image/jpeg', 0.86).split(',')[1] } }, (r) => 'Fondo "' + r.nombre + '" agregado')
+        const archivo = { mime: 'image/jpeg', base64: c.toDataURL('image/jpeg', 0.86).split(',')[1] };
+        if (reemplazar) {
+          GS.mutate('editarFondo', { id: reemplazar, archivo: archivo }, (r) => 'Imagen de "' + r.nombre + '" cambiada').then(programar).catch((e) => GS.toast(e.message, true));
+          return;
+        }
+        GS.mutate('agregarFondo', { nombre: nombre, archivo: archivo }, (r) => 'Fondo "' + r.nombre + '" agregado')
           .then((r) => { st.ev.fondo = r.id; marcarCambios(); GS.render(); })
           .catch((e) => GS.toast(e.message, true));
       };
@@ -638,13 +647,35 @@
     };
     lector.readAsDataURL(f);
   }
+  let fondoDestino = '';
+  GS.actions.storyFondoMenu = (id) => {
+    const abierto = document.querySelector('.story-menu[data-menu="f-' + id + '"]');
+    cerrarMenu();
+    if (abierto) return;
+    const item = document.querySelector('.story-fondo-item[data-fondo="' + id + '"]');
+    if (!item) return;
+    const op = (accion, txt, cls) => '<button type="button" role="menuitem" class="' + (cls || '') + '" data-action="' + accion + '" data-id="' + esc(id) + '">' + txt + '</button>';
+    item.insertAdjacentHTML('beforeend', '<div class="story-menu" role="menu" data-menu="f-' + esc(id) + '">' +
+      op('storyFondoImagen', 'Cambiar imagen') + op('storyFondoNombre', 'Editar nombre') + op('storyFondoEliminar', 'Eliminar', 'text-danger') + '</div>');
+  };
+  GS.actions.storyFondoImagen = (id) => { fondoDestino = id; document.getElementById('story-fondo-file').click(); };
+  GS.actions.storyFondoNombre = (id) => {
+    const f = fondos().find((x) => x.id === id);
+    if (!f) return;
+    GS.formModal({
+      title: 'Editar nombre del fondo',
+      submitLabel: 'Guardar',
+      fields: () => '<div class="form-field"><label>Nombre *</label><input name="nombre" maxlength="60" value="' + esc(f.nombre) + '"></div>',
+      onSubmit: (v) => GS.mutate('editarFondo', { id: id, nombre: v.nombre }, (r) => 'Nombre cambiado a ' + r.nombre),
+    });
+  };
   GS.actions.storyFondoEliminar = (id) => {
     const f = fondos().find((x) => x.id === id);
     if (!f) return;
     GS.confirm({
       title: 'Eliminar fondo', danger: true, confirmLabel: 'Eliminar',
       message: 'El fondo "' + esc(f.nombre) + '" sale de la biblioteca (la imagen va a la papelera de Drive). Los torneos que lo usaban vuelven al diseño GS Prime.',
-      onConfirm: () => GS.mutate('eliminarFondo', { id: id }, 'Fondo eliminado').then(() => { st.ev.fondo = ''; GS.render(); }),
+      onConfirm: () => GS.mutate('eliminarFondo', { id: id }, 'Fondo eliminado').then(() => { if (st.ev.fondo === id) st.ev.fondo = ''; GS.render(); }),
     });
   };
 
@@ -687,7 +718,7 @@
   };
   // Clic afuera o en una opción cierra el menú (la opción ya se ejecutó: este listener va después del de acciones).
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('[data-action="storyPokeMenu"]') && (!e.target.closest('.story-menu') || e.target.closest('.story-menu [data-action]'))) cerrarMenu();
+    if (!e.target.closest('[data-action="storyPokeMenu"], [data-action="storyFondoMenu"]') && (!e.target.closest('.story-menu') || e.target.closest('.story-menu [data-action]'))) cerrarMenu();
   });
   GS.actions.storyPokeNombre = (id) => {
     const p = biblioteca().find((x) => x.id === id);

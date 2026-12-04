@@ -79,6 +79,7 @@ function rutas_() {
     imagenesPokemon: { rol: 'operador', fn: Pokemon.verImagenes },
     agregarFondo: { rol: 'operador', write: true, fn: Fondos.agregar },
     eliminarFondo: { rol: 'operador', write: true, fn: Fondos.eliminar },
+    editarFondo: { rol: 'operador', write: true, fn: Fondos.editar },
     imagenFondo: { rol: 'operador', fn: Fondos.verImagen },
     eliminarTorneo: { rol: 'admin', write: true, fn: Torneos.eliminar },
     vincularJugador: { rol: 'operador', write: true, fn: Torneos.vincularJugador },

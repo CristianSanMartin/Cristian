@@ -1275,6 +1275,15 @@ test("Story IG: subir un fondo, elegirlo, oscurecerlo y guardarlo", { skip }, as
     await toast(page, /Story guardada en el torneo/);
     const t = await page.evaluate(() => GS.state.data.torneos.find((x) => x.fondo));
     assert.equal(t.oscurecer, 40);
+    // Editar el fondo (como la biblioteca de Pokémon): cambiar el nombre desde su menú.
+    assert.equal(await page.locator('.story-fondo-item:has-text("Diseño GS Prime") [data-action="storyFondoMenu"]').count(), 0, "el diseño GS Prime no se edita");
+    await page.click('.story-fondo-item:has-text("Rojo") [data-action="storyFondoMenu"]');
+    assert.deepEqual(await page.$$eval(".story-menu button", (b) => b.map((x) => x.textContent)), ["Cambiar imagen", "Editar nombre", "Eliminar"]);
+    await page.click('.story-menu [data-action="storyFondoNombre"]');
+    await modal(page).locator('[name="nombre"]').fill("Rojo intenso");
+    await modal(page).locator('button[type="submit"]').click();
+    await toast(page, /Nombre cambiado a Rojo intenso/);
+    await page.waitForSelector('.story-fondo.activo:has-text("Rojo intenso")');
     // Volver al diseño GS Prime.
     await page.click('.story-fondo:has-text("Diseño GS Prime")');
     await page.waitForSelector('.story-fondo.activo:has-text("Diseño GS Prime")');

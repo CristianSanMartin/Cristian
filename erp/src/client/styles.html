@@ -613,7 +613,8 @@ table.data-table.story-tabla{min-width:600px;width:100%;table-layout:fixed;}
 .story-fondo-gs{color:var(--gold);font-family:var(--font-display,Anton,Impact,sans-serif);font-size:22px;}
 .story-fondo b{font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .story-fondo.activo{border-color:var(--gold);color:var(--white);}
-.story-fondo-quitar{grid-column:1/-1;justify-self:start;}
+.story-fondo-item{position:relative;display:grid;gap:5px;justify-items:center;}
+.story-fondo-item .story-fondo{width:100%;}
 .story-lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;align-items:start;}
 .story-poke{position:relative;display:grid;gap:5px;justify-items:center;background:var(--panel-2);border:1px solid var(--panel-border);border-radius:8px;padding:6px;}
 .story-poke b{font-size:11.5px;font-weight:600;text-align:center;line-height:1.25;overflow-wrap:anywhere;}
