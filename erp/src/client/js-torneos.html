@@ -254,7 +254,7 @@
         '<div class="page-head"><div><h1>Torneos</h1><p>' + (story ? (f.tab === 'storymyl' ? 'Imagen del Top 5 de un torneo de Mitos y Leyendas para la Story de Instagram (1080 × 1920): escribe los datos del torneo y el mazo de cada jugador, y descárgala.' : 'Imagen del Top 5 de un torneo para la Story de Instagram (1080 × 1920): elige el torneo, el Pokémon de cada jugador y descárgala.')
           : 'Sube el archivo .tdf de TOM: los jugadores quedan por cobrar en la caja del día. Agrega premios del inventario y el pago al juez para ver el margen.') + '</p></div>' +
         (op && !story ? '<div class="btn-row"><button class="btn ghost" data-action="informeJugadores">' + GS.icon('download') + 'Informe de jugadores</button><button class="btn" data-action="subirTdf">' + GS.icon('plus', 2.4) + 'Subir torneo (.tdf)</button><input type="file" id="tdf-input" accept=".tdf,.xml,text/xml" hidden></div>' : '') + '</div>' +
-        (op ? '<div class="tabs">' + tab('lista', 'Torneos') + tab('story', 'Story IG') + tab('storymyl', 'Story MyL') + '</div>' : '');
+        (op ? '<div class="tabs">' + tab('lista', 'Torneos') + tab('story', 'Story Pokémon') + tab('storymyl', 'Story MyL') + '</div>' : '');
       if (story) {
         el.innerHTML = cabecera + '<div id="trn-story"></div>';
         GS.story(document.getElementById('trn-story'), f.tab === 'storymyl' ? 'myl' : 'pokemon');
