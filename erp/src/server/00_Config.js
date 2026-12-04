@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.48.0',
+  version: '2.49.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -258,7 +258,8 @@ const SCHEMA = {
   /** Fondos para la Story IG (FON-0001): imagen 1080 × 1920 en Drive ("drive:<id>"). */
   Story_Fondos: {
     key: 'id',
-    cols: Object.assign({ id: 's', nombre: 's', imagen: 's' }, AUDIT_COLS),
+    // juego: '' = fondos de la Story Pokémon, 'MyL' = de la Story MyL (bibliotecas separadas).
+    cols: Object.assign({ id: 's', nombre: 's', imagen: 's', juego: 's' }, AUDIT_COLS),
   },
   Auditoria: {
     key: null,

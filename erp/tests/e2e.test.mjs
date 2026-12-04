@@ -1412,11 +1412,18 @@ test("Story MyL: mismo diseño con datos a mano, borrador y limpiar", { skip }, 
     await page.click('[data-action="storyPokeAgregar"]');
     await page.waitForSelector('.story-poke:has-text("Faraones")');
     await page.selectOption('[data-story="0|principal"]', "Faraones");
+    // Fondo propio de MyL.
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64");
+    await page.fill("[data-story-fondo-nombre]", "Fondo MyL");
+    await page.locator("#story-fondo-file").setInputFiles({ name: "myl.png", mimeType: "image/png", buffer: png });
+    await page.waitForSelector('.story-fondo.activo:has-text("Fondo MyL")');
+    assert.equal(await page.evaluate(() => GS.state.data.fondos.find((f) => f.nombre === "Fondo MyL").juego), "MyL");
     await page.waitForFunction(() => document.getElementById("story-out").src.length > 1000);
     // Borrador: se mantiene al cambiar de pestaña y volver.
     await page.click('[data-action="tab"][data-id="torneos.story"]');
     assert.equal(await page.inputValue('[data-story-ev="tipoEvento"]'), "Liga Pokémon", "la Story Pokémon no se mezcla");
     assert.equal(await page.locator('.story-poke:has-text("Faraones")').count(), 0, "la biblioteca de MyL no aparece en la de Pokémon");
+    assert.equal(await page.locator('.story-fondo-item:has-text("Fondo MyL")').count(), 0, "los fondos de MyL no aparecen en la Story Pokémon");
     await page.click('[data-action="tab"][data-id="torneos.storymyl"]');
     assert.equal(await page.inputValue('[data-story="0|principal"]'), "Faraones");
     assert.equal(await page.inputValue('[data-story-ev="jugadores"]'), "12");

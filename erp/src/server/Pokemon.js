@@ -113,7 +113,8 @@ const Fondos = {
     const nombre = Util.texto(p.nombre, 'El nombre del fondo', { requerido: true, max: 60 });
     const img = Imagenes.validar(p.archivo);
     if (!img) throw new AppError('Elige la imagen del fondo.');
-    const x = Object.assign({ id: Util.siguienteId('FON', 4), nombre: nombre, imagen: Imagenes.subir(img, 'Fondo Story · ' + nombre) }, Util.sello(user, true));
+    const juego = Pokemon._juego(p.juego);
+    const x = Object.assign({ id: Util.siguienteId('FON', 4), nombre: nombre, imagen: Imagenes.subir(img, 'Fondo Story ' + (juego || 'Pokémon') + ' · ' + nombre), juego: juego }, Util.sello(user, true));
     Db.insert('Story_Fondos', x);
     Audit.log(user, 'crear', 'Fondo Story', x.id, { nombre: nombre });
     return { id: x.id, nombre: nombre };
@@ -156,7 +157,7 @@ const Fondos = {
   },
 
   vista() {
-    return Db.all('Story_Fondos').map((x) => ({ id: x.id, nombre: x.nombre, imagen: x.imagen || '', version: String(x.actualizadoEn || x.creadoEn || '') }))
+    return Db.all('Story_Fondos').map((x) => ({ id: x.id, nombre: x.nombre, imagen: x.imagen || '', juego: Pokemon._juego(x.juego), version: String(x.actualizadoEn || x.creadoEn || '') }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   },
 };

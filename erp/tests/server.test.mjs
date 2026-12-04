@@ -1525,6 +1525,10 @@ test("Story IG: biblioteca de fondos, fondo y oscurecer guardados en el torneo",
   const f = s.ok("agregarFondo", { nombre: "Navidad", archivo: { mime: "image/jpeg", base64: "/9j/4AAQ" } }).result;
   let d = s.ok("bootstrap").data;
   assert.deepEqual(d.fondos.map(x => x.nombre), ["Navidad"]);
+  assert.equal(d.fondos[0].juego, "", "fondo de la Story Pokémon");
+  const fm = s.ok("agregarFondo", { nombre: "Navidad", juego: "MyL", archivo: { mime: "image/jpeg", base64: "/9j/4AAQ" } }).result;
+  assert.equal(s.ok("bootstrap").data.fondos.find(x => x.id === fm.id).juego, "MyL");
+  s.ok("eliminarFondo", { id: fm.id });
   assert.match(d.fondos[0].imagen, /^drive:/);
   assert.equal(s.ok("imagenFondo", { id: f.id }).data, "data:image/jpeg;base64,/9j/4AAQ");
   // Editar: nombre e imagen (la anterior va a la papelera).
