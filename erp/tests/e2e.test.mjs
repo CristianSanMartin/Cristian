@@ -1199,6 +1199,12 @@ test("caja: la ventana de productos de la venta tiene ordenar y filtrar por colu
     assert.deepEqual(precios, precios.slice().sort((a, b) => b - a));
     // Tocar un producto lo sigue agregando al ticket.
     await m.locator("[data-tk-lista] tr[data-tk-pick]").first().click();
+    // Apretar de nuevo "+ Producto sellado" cierra la lista (sin botón Listo).
+    assert.equal(await m.locator("[data-tk-listo]").count(), 0);
+    await m.locator("[data-tk-add-prod]").click();
+    assert.equal(await m.locator("[data-tk-picker]").isHidden(), true);
+    await m.locator("[data-tk-add-prod]").click();
+    assert.equal(await m.locator("[data-tk-picker]").isVisible(), true);
     assert.equal(await m.locator("[data-tk-prod]").count(), 1);
     assert.deepEqual(errores, []);
   } finally {

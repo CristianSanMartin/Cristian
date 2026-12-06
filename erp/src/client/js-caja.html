@@ -252,8 +252,7 @@
         '<button type="button" class="btn small secondary" data-tk-add-monto>' + GS.icon('plus', 2.4) + 'Singles, torneo, bazar…</button></div>' +
         // Ventana de productos disponibles: buscar y tocar para agregar.
         '<div data-tk-picker hidden class="panel" style="margin-top:10px;padding:12px;border:1px solid var(--gold, #f5b800);">' +
-          '<div class="field-row" style="margin-bottom:8px;"><div class="search-box" style="flex:1;">' + GS.icon('search') + '<input type="text" data-tk-buscar placeholder="Buscar producto, edición o idioma…" autocomplete="off"></div>' +
-          '<button type="button" class="btn small" data-tk-listo>Listo</button></div>' +
+          '<div class="field-row" style="margin-bottom:8px;"><div class="search-box" style="flex:1;">' + GS.icon('search') + '<input type="text" data-tk-buscar placeholder="Buscar producto, edición o idioma…" autocomplete="off"></div></div>' +
           '<div style="max-height:340px;overflow:auto;"><table class="data-table" style="min-width:0"><thead><tr data-tk-thead></tr></thead><tbody data-tk-lista></tbody></table></div>' +
           '<p class="table-note" style="margin:6px 0 0;">Toca un producto para agregarlo; si ya está en el ticket, suma una unidad.</p></div></div>' +
         '<div class="form-field full"><label>Pago</label><div data-tk-pagos>' + (t ? t.pagos.map((p) => filaPago(p, t.canal === 'Evento' && TUU.indexOf(p.medio) !== -1 && t.pagos.filter((x) => TUU.indexOf(x.medio) !== -1).length >= 2 ? '' : null)).join('') : filaPago(null)) + '</div>' +
@@ -405,12 +404,12 @@
           }
         };
         form.addEventListener('click', (e) => {
-          if (e.target.closest('[data-tk-add-prod]')) { abrirPicker(); return; }
+          // "+ Producto sellado" abre la lista y, apretado de nuevo, la cierra.
+          if (e.target.closest('[data-tk-add-prod]')) { if (picker.hidden) abrirPicker(); else picker.hidden = true; return; }
           else if (e.target.closest('[data-tuu-add]')) { const inp = form.querySelector('[data-tuu-monto]'); agregarTuu(GS.leerMontos(inp.value)); inp.value = ''; inp.focus(); }
           else if (e.target.closest('[data-tuu-pegar-ver]')) { e.preventDefault(); const pg = form.querySelector('[data-tuu-pegar]'); pg.hidden = !pg.hidden; if (!pg.hidden) form.querySelector('[data-tuu-lista]').focus(); return; }
           else if (e.target.closest('[data-tuu-add-lista]')) { const ta = form.querySelector('[data-tuu-lista]'); agregarTuu(GS.leerMontos(ta.value)); ta.value = ''; form.querySelector('[data-tuu-pegar]').hidden = true; form.querySelector('[data-tuu-prev]').textContent = '0 montos'; }
           else if (e.target.closest('[data-tuu-quitar]')) quitarTuu(Number(e.target.closest('[data-tuu-quitar]').dataset.tuuQuitar));
-          else if (e.target.closest('[data-tk-listo]')) { picker.hidden = true; return; }
           else if (e.target.closest('[data-tk-add-monto]')) { cuerpo.insertAdjacentHTML('beforeend', filaMonto(null)); cuerpo.lastElementChild.querySelector('[name="tkMonto"]').focus(); }
           else if (e.target.closest('[data-tk-quitar]')) { e.target.closest('tr').remove(); if (!picker.hidden) pintarLista(); }
           else if (e.target.closest('[data-tk-add-pago]')) { pagoTocado = true; pagos.insertAdjacentHTML('beforeend', filaPago({ medio: 'debito', monto: '' })); }
