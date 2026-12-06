@@ -1132,9 +1132,12 @@ test("caja: + TUU dentro de la venta (Enter, pegar varios, quitar) y cerrar la c
     assert.match(await m.locator("[data-tuu-chips]").textContent(), /TUU: 5 pagos · \$30\.500/);
     assert.equal(await m.locator('[data-tk-monto] [name="tkMonto"]').inputValue(), "30500");
     // Bazar: tipos con precio propuesto (Agua $1.000, Bebida $1.200 por defecto, Energética $1.600).
+    // Bazar tiene su botón propio; "Singles y otros" ya no ofrece Bazar ni Torneo.
     await m.locator("[data-tk-add-monto]").click();
+    assert.deepEqual(await m.locator('[data-tk-monto]').last().locator('[name="tkCat"] option').allTextContents(), ["Singles", "Sobres sueltos", "Accesorios", "Otro"]);
+    await m.locator('[data-tk-monto]').last().locator("[data-tk-quitar]").click();
+    await m.locator("[data-tk-add-bazar]").click();
     const baz = m.locator('[data-tk-monto]').last();
-    await baz.locator('[name="tkCat"]').selectOption("Bazar");
     assert.deepEqual(await baz.locator('[name="tkTipo"] option').allTextContents(), ["Agua", "Bebida", "Energética", "Snack"]);
     assert.equal(await baz.locator('[name="tkTipo"]').inputValue(), "Bebida");
     assert.equal(await baz.locator('[name="tkMonto"]').inputValue(), "1200");

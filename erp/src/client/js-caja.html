@@ -222,7 +222,12 @@
       const precio = l ? l.precio || (l.monto ? l.monto / cant : '') : '';
       return '<tr data-tk-monto data-uid="' + uid + '"' + (l && l.tj ? ' data-tj="' + esc(l.tj) + '"' : '') + '><td>' + (l && l.tj
         ? '<input type="hidden" name="tkCat" value="Torneo"><input type="hidden" name="tkDesc" value="' + esc(desc) + '"><span class="badge st-pedido">Inscripción</span> ' + esc(desc)
-        : '<div class="tk-concepto"><select name="tkCat">' + GS.options(cats, cat) + '</select>' +
+        // Bazar tiene su propio botón: la línea queda fija en Bazar (solo se elige el tipo). Las demás no ofrecen
+        // Bazar ni Torneo (las inscripciones llegan desde Torneos); una línea antigua conserva su categoría.
+        : esBazar ? '<div class="tk-concepto"><input type="hidden" name="tkCat" value="Bazar"><span class="badge st-pedido" style="align-self:center;justify-self:start;">Bazar</span>' +
+          '<select name="tkTipo" aria-label="Tipo de bazar">' + GS.options(bazar.map((x) => ({ value: x, label: x })), bazar.indexOf(desc) !== -1 ? desc : tipoBazarDef) + '</select>' +
+          '<select name="tkJuego" hidden>' + GS.options(juegos, juegos[0]) + '</select><input name="tkDesc" value="" hidden></div>'
+        : '<div class="tk-concepto"><select name="tkCat">' + GS.options(cats.filter((c) => (c !== 'Bazar' && c !== 'Torneo') || c === cat), cat) + '</select>' +
           // Singles: de qué juego (Pokémon por defecto).
           '<select name="tkJuego" aria-label="Juego"' + (cat === 'Singles' ? '' : ' hidden') + '>' + GS.options(juegos, (l && l.juego) || juegos[0]) + '</select>' +
           '<select name="tkTipo"' + (esBazar ? '' : ' hidden') + '>' + GS.options(bazar.map((x) => ({ value: x, label: x })), esBazar && bazar.indexOf(desc) !== -1 ? desc : tipoBazarDef) + '</select>' +
@@ -249,7 +254,8 @@
         '<div class="form-field full"><label>Productos y líneas</label><div class="table-wrap"><table class="data-table" style="min-width:0"><thead><tr><th>Producto / concepto</th><th>Cant.</th><th>Precio</th><th class="right">Subtotal</th><th></th></tr></thead>' +
         '<tbody data-tk-lineas>' + (t ? t.lineas.map((l) => (l.productoId ? filaProd(l) : filaMonto(l))).join('') : '') + '</tbody></table></div>' +
         '<div class="btn-row" style="margin-top:8px;"><button type="button" class="btn small secondary" data-tk-add-prod>' + GS.icon('plus', 2.4) + 'Producto sellado</button>' +
-        '<button type="button" class="btn small secondary" data-tk-add-monto>' + GS.icon('plus', 2.4) + 'Singles, torneo, bazar…</button></div>' +
+        '<button type="button" class="btn small secondary" data-tk-add-monto>' + GS.icon('plus', 2.4) + 'Singles y otros</button>' +
+        '<button type="button" class="btn small secondary" data-tk-add-bazar>' + GS.icon('plus', 2.4) + 'Bazar</button></div>' +
         // Ventana de productos disponibles: buscar y tocar para agregar.
         '<div data-tk-picker hidden class="panel" style="margin-top:10px;padding:12px;border:1px solid var(--gold, #f5b800);">' +
           '<div class="field-row" style="margin-bottom:8px;"><div class="search-box" style="flex:1;">' + GS.icon('search') + '<input type="text" data-tk-buscar placeholder="Buscar producto, edición o idioma…" autocomplete="off"></div></div>' +
@@ -410,6 +416,10 @@
           else if (e.target.closest('[data-tuu-pegar-ver]')) { e.preventDefault(); const pg = form.querySelector('[data-tuu-pegar]'); pg.hidden = !pg.hidden; if (!pg.hidden) form.querySelector('[data-tuu-lista]').focus(); return; }
           else if (e.target.closest('[data-tuu-add-lista]')) { const ta = form.querySelector('[data-tuu-lista]'); agregarTuu(GS.leerMontos(ta.value)); ta.value = ''; form.querySelector('[data-tuu-pegar]').hidden = true; form.querySelector('[data-tuu-prev]').textContent = '0 montos'; }
           else if (e.target.closest('[data-tuu-quitar]')) quitarTuu(Number(e.target.closest('[data-tuu-quitar]').dataset.tuuQuitar));
+          else if (e.target.closest('[data-tk-add-bazar]')) {
+            cuerpo.insertAdjacentHTML('beforeend', filaMonto({ categoria: 'Bazar', descripcion: tipoBazarDef, cantidad: 1, precio: preciosBazar[tipoBazarDef] || '' }));
+            cuerpo.lastElementChild.querySelector('[name="tkTipo"]').focus();
+          }
           else if (e.target.closest('[data-tk-add-monto]')) { cuerpo.insertAdjacentHTML('beforeend', filaMonto(null)); cuerpo.lastElementChild.querySelector('[name="tkMonto"]').focus(); }
           else if (e.target.closest('[data-tk-quitar]')) { e.target.closest('tr').remove(); if (!picker.hidden) pintarLista(); }
           else if (e.target.closest('[data-tk-add-pago]')) { pagoTocado = true; pagos.insertAdjacentHTML('beforeend', filaPago({ medio: 'debito', monto: '' })); }
