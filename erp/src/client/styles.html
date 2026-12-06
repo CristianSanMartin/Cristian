@@ -845,6 +845,11 @@ svg.grafico{width:100%;height:auto;display:block;overflow:visible;}
 .stock-proy strong{font-size:20px;color:var(--white);}
 .resumen-mensual{min-width:900px;margin-top:14px;font-size:12px;}
 .resumen-mensual td,.resumen-mensual th{padding:7px 8px;}
+/* Tablas por mes (Ventas vs compras, Resumen mensual): la primera columna (qué dato es) queda fija al desplazarse. */
+.resumen-mensual th:first-child,.resumen-mensual td:first-child{position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:1px 0 0 var(--panel-border);}
+.resumen-mensual thead th:first-child{z-index:2;}
+.resumen-mensual tr.total-row td:first-child,.fin-resumen tr.total td:first-child{background:#1d1a10;}
+.fin-resumen .fin-grupo td:first-child{background:var(--panel-2);box-shadow:none;}
 /* ---------- clientes: cobranza ---------- */
 .sub-titulo{margin:6px 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint);}
 .deuda{border:1px solid var(--panel-border);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:13px;}
