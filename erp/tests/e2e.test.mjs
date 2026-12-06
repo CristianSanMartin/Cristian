@@ -1112,7 +1112,7 @@ test("caja: + TUU dentro de la venta (Enter, pegar varios, quitar) y cerrar la c
     });
     await page.click('[data-action="nuevoTicket"]');
     const m = modal(page);
-    await m.locator("[data-tk-listo]").click();
+    assert.equal(await m.locator("[data-tk-lista] tr[data-tk-pick]").first().isVisible().catch(() => false), false, "la lista de sellados no se abre sola");
     assert.equal(await m.locator("[data-tk-tuu]").isVisible(), false, "Pasadas TUU solo en ventas de evento");
     await m.locator('select[name="canal"]').selectOption("Evento");
     assert.equal(await m.locator("[data-tk-tuu]").isVisible(), true);
@@ -1182,6 +1182,7 @@ test("caja: la ventana de productos de la venta tiene ordenar y filtrar por colu
     });
     await page.click('[data-action="nuevoTicket"]');
     const m = modal(page);
+    await m.locator("[data-tk-add-prod]").click();
     await m.locator("[data-tk-lista] tr[data-tk-pick]").first().waitFor();
     assert.equal(await m.locator("[data-tk-thead] .th-menu").count(), 6, "Producto, Edición, Idioma, Tipo, Disponible y Precio");
     // Filtro por idioma: solo ESP.
