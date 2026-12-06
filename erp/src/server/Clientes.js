@@ -41,6 +41,23 @@ const Clientes = {
     return existe ? existe.id : Clientes.guardar({ nombre: nombre }, user).id;
   },
 
+  /**
+   * Elimina un cliente sin historial (ej. creado por error o duplicado). Si tiene ventas o torneos no se borra
+   * (se perdería a quién se le vendió): se pide desmarcar "Activo" para ocultarlo.
+   */
+  eliminar(p, user) {
+    const c = Clientes.requerir(p.id);
+    const ventas = Db.all('Ventas').filter((v) => v.clienteId === c.id).length;
+    const torneos = Db.all('Torneo_Jugadores').filter((j) => j.clienteId === c.id).length;
+    if (ventas || torneos) {
+      throw new AppError(c.nombre + ' tiene ' + [ventas ? ventas + (ventas === 1 ? ' venta' : ' ventas') : '', torneos ? torneos + (torneos === 1 ? ' torneo' : ' torneos') : ''].filter(Boolean).join(' y ') +
+        ': no se puede eliminar sin perder ese historial. Desmarca "Activo" para ocultarlo.');
+    }
+    Db.remove('Clientes', c.id);
+    Audit.log(user, 'eliminar', 'Cliente', c.id, { nombre: c.nombre });
+    return { id: c.id, nombre: c.nombre };
+  },
+
   requerir(id) {
     const c = Db.get('Clientes', String(id || ''));
     if (!c) throw new AppError('El cliente no existe.', 'NO_ENCONTRADO');

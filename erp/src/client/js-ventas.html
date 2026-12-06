@@ -814,11 +814,21 @@
         '<div class="form-field"><label for="cl-tel">Teléfono</label><input id="cl-tel" name="telefono" value="' + esc(x.telefono) + '"></div>' +
         '<div class="form-field"><label for="cl-ig">Instagram</label><input id="cl-ig" name="instagram" value="' + esc(x.instagram) + '" placeholder="@usuario"></div>' +
         '<div class="form-field"><label class="check" style="margin-top:22px;"><input type="checkbox" name="activo"' + (x.activo ? ' checked' : '') + '> Activo</label></div>' +
-        '<div class="form-field full"><label for="cl-notas">Notas</label><input id="cl-notas" name="notas" value="' + esc(x.notas) + '"></div></div>',
+        '<div class="form-field full"><label for="cl-notas">Notas</label><input id="cl-notas" name="notas" value="' + esc(x.notas) + '"></div></div>' +
+        (c && GS.puede('admin') ? '<div class="btn-row" style="margin-top:4px;"><button type="button" class="btn small ghost text-danger" data-action="eliminarCliente" data-id="' + esc(c.id) + '">' + GS.icon('trash') + 'Eliminar cliente</button></div>' : ''),
       onSubmit: (v) => GS.mutate('guardarCliente', Object.assign(c ? { id: c.id } : {}, v), (r) => r.nombre + ' guardado'),
     });
   }
   GS.actions.nuevoCliente = () => clienteForm(null);
   GS.actions.editarCliente = (id) => clienteForm(data().clientes.find((c) => c.id === id));
+  GS.actions.eliminarCliente = (id) => {
+    const c = data().clientes.find((x) => x.id === id);
+    if (!c) return;
+    GS.confirm({
+      title: 'Eliminar cliente', danger: true, confirmLabel: 'Eliminar',
+      message: '¿Eliminar a <strong>' + esc(c.nombre) + '</strong> (' + esc(c.id) + ')? No se puede deshacer. Solo se puede eliminar un cliente sin ventas ni torneos; si tiene historial, desmarca "Activo" para ocultarlo.',
+      onConfirm: () => GS.mutate('eliminarCliente', { id: id }, (r) => r.nombre + ' eliminado').then(() => GS.closeModals()),
+    });
+  };
 })();
 </script>

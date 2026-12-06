@@ -1455,3 +1455,21 @@ test("Story MyL: mismo diseño con datos a mano, borrador y limpiar", { skip }, 
     assert.deepEqual(errores, []);
   } finally { await browser.close(); }
 });
+
+test("clientes: eliminar desde Editar, con confirmación", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    const id = await page.evaluate(async () => { const r = await GS.mutate("guardarCliente", { nombre: "Cliente Para Borrar" }); return r.id; });
+    await page.click('[data-nav="clientes"]');
+    await page.click('[data-action="editarCliente"][data-id="' + id + '"]');
+    await modal(page).locator('[data-action="eliminarCliente"]').click();
+    const conf = page.locator(".modal").last();
+    assert.match(await conf.textContent(), /Eliminar a Cliente Para Borrar/);
+    await conf.locator('button[type="submit"]').click();
+    await toast(page, /Cliente Para Borrar eliminado/);
+    await page.waitForFunction(() => !document.querySelector(".modal"));
+    assert.equal(await page.evaluate((x) => GS.state.data.clientes.some((c) => c.id === x), id), false);
+    assert.deepEqual(errores, []);
+  } finally { await browser.close(); }
+});

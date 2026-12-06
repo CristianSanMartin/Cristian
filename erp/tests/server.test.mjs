@@ -1884,3 +1884,14 @@ test("torneos: sobres de participación (uno por jugador, $1.500, sin boleta) se
   s.ok("participacionTorneo", { id: t.id, cantidad: 0 });
   assert.equal(s.ok("bootstrap").data.torneos[0].resultado.premiosBruto, 0);
 });
+
+test("eliminar cliente: solo sin historial (ventas o torneos) y solo administrador", () => {
+  const s = createServer();
+  const nuevo = s.ok("guardarCliente", { nombre: "Cliente Duplicado" }).result;
+  const conVenta = s.ok("guardarCliente", { nombre: "Cliente Con Venta" }).result;
+  s.ok("crearVenta", { fecha: "2026-12-01", clienteId: conVenta.id, medioPago: "efectivo", lineas: [{ categoria: "Singles", monto: 1000 }] });
+  assert.match(errorDe(s.call("eliminarCliente", { id: conVenta.id })), /tiene 1 venta: no se puede eliminar.*Activo/);
+  assert.equal(s.ok("eliminarCliente", { id: nuevo.id }).result.nombre, "Cliente Duplicado");
+  assert.equal(s.ok("bootstrap").data.clientes.some(c => c.id === nuevo.id), false);
+  assert.match(errorDe(s.call("eliminarCliente", { id: nuevo.id })), /no existe/);
+});
