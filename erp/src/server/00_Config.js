@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.49.0',
+  version: '2.50.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -308,7 +308,9 @@ const LIGAS_STORY = ['Liga The Chill', 'Liga GS Prime'];
 /** Temas de colores de la Story IG ('' = GS Prime). */
 const TEMAS_STORY = ['', 'navidad', 'playa'];
 /** Bazar: qué se vendió. */
-const TIPOS_BAZAR = ['Bebida', 'Snack'];
+const TIPOS_BAZAR = ['Agua', 'Bebida', 'Energética', 'Snack'];
+/** Precio de cada tipo de bazar (se propone al elegirlo en la venta; el snack se escribe a mano). */
+const PRECIOS_BAZAR = { 'Agua': 1000, 'Bebida': 1200, 'Energética': 1600 };
 /**
  * Las OC son solo para productos sellados del inventario. Una venta solo por monto de estas
  * categorías lleva su propio correlativo (SGL-0001, TOR-0001…). Ajuste y Otro siguen como OC.

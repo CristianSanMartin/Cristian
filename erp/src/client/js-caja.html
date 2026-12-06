@@ -208,7 +208,9 @@
       '<td><input class="qty-input price-input" style="width:100px" type="number" min="0" step="1" name="tkPrecio" value="' + esc(l.precio) + '"></td>' +
       '<td class="cell-num right" data-tk-sub>—</td><td><button type="button" class="btn small ghost" data-tk-quitar title="Quitar">✕</button></td></tr>';
     // Línea por monto: concepto, cantidad (por defecto 1) y precio unitario. Bazar: Bebida o Snack.
-    const bazar = d.catalogos.tiposBazar || ['Bebida', 'Snack'];
+    const bazar = d.catalogos.tiposBazar || ['Agua', 'Bebida', 'Energética', 'Snack'];
+    const preciosBazar = d.catalogos.preciosBazar || {};
+    const tipoBazarDef = bazar.indexOf('Bebida') !== -1 ? 'Bebida' : bazar[0];
     const juegos = d.catalogos.juegosSingles || ['Pokémon', 'MyL'];
     let uidN = 0;
     const filaMonto = (l) => {
@@ -223,7 +225,7 @@
         : '<div class="tk-concepto"><select name="tkCat">' + GS.options(cats, cat) + '</select>' +
           // Singles: de qué juego (Pokémon por defecto).
           '<select name="tkJuego" aria-label="Juego"' + (cat === 'Singles' ? '' : ' hidden') + '>' + GS.options(juegos, (l && l.juego) || juegos[0]) + '</select>' +
-          '<select name="tkTipo"' + (esBazar ? '' : ' hidden') + '>' + GS.options(bazar.map((x) => ({ value: x, label: x })), esBazar && bazar.indexOf(desc) !== -1 ? desc : bazar[0]) + '</select>' +
+          '<select name="tkTipo"' + (esBazar ? '' : ' hidden') + '>' + GS.options(bazar.map((x) => ({ value: x, label: x })), esBazar && bazar.indexOf(desc) !== -1 ? desc : tipoBazarDef) + '</select>' +
           // Singles: solo el juego, sin detalle.
           '<input name="tkDesc" placeholder="Detalle (opcional)" value="' + esc(esBazar ? '' : desc) + '"' + (esBazar || cat === 'Singles' ? ' hidden' : '') + '></div>') + '</td>' +
         // Singles: sin cantidad (una línea = un monto); el campo queda en 1 y oculto.
@@ -443,9 +445,13 @@
           if (e.target.matches('[data-tuu-medio]')) { form.querySelector('[data-tuu-cuotas]').hidden = e.target.value !== 'credito'; return; }
           if (e.target.matches('[data-tuu-destino]')) { tuuDestino = e.target.value; return; }
           if (e.target.matches('[data-tuu-cuotas]')) return;
+          // Bazar: al elegir el tipo (o pasar a Bazar) se propone su precio (Agua $1.000, Bebida $1.200, Energética $1.600).
+          const precioBazar = (tr) => { const p = preciosBazar[tr.querySelector('[name="tkTipo"]').value]; if (p) tr.querySelector('[name="tkMonto"]').value = p; };
+          if (e.target.name === 'tkTipo') precioBazar(e.target.closest('tr'));
           if (e.target.name === 'tkCat') {
             const tr = e.target.closest('tr');
             const b = e.target.value === 'Bazar';
+            if (b) precioBazar(tr);
             tr.querySelector('[name="tkJuego"]').hidden = e.target.value !== 'Singles';
             tr.querySelector('[name="tkTipo"]').hidden = !b;
             tr.querySelector('[name="tkDesc"]').hidden = b || e.target.value === 'Singles';
@@ -464,7 +470,7 @@
           const precio = tr.querySelector('[name="tkMonto"]').value;
           const cat = tr.querySelector('[name="tkCat"]').value;
           const tipo = tr.querySelector('[name="tkTipo"]');
-          if (precio && cat === 'Bazar' && !tipo.value) throw new Error('En Bazar elige si es Bebida o Snack.');
+          if (precio && cat === 'Bazar' && !tipo.value) throw new Error('En Bazar elige el tipo (agua, bebida, energética o snack).');
           return precio ? { categoria: cat, descripcion: cat === 'Bazar' ? tipo.value : cat === 'Singles' ? '' : tr.querySelector('[name="tkDesc"]').value, cantidad: tr.querySelector('[name="tkMCant"]').value || 1, precio: precio, tj: tr.dataset.tj || '',
             juego: cat === 'Singles' && tr.querySelector('[name="tkJuego"]') ? tr.querySelector('[name="tkJuego"]').value : '' } : null;
         }).filter(Boolean);
@@ -596,7 +602,7 @@
   const familia = (l) => {
     if (l.productoId) return 'Sellados';
     if (l.categoria === 'Singles') return 'Singles ' + (l.juego || 'Pokémon');
-    if (l.categoria === 'Bazar') return l.descripcion === 'Bebida' ? 'Bebidas' : l.descripcion === 'Snack' ? 'Snacks' : 'Bazar';
+    if (l.categoria === 'Bazar') return { Agua: 'Agua', Bebida: 'Bebidas', 'Energética': 'Energéticas', Snack: 'Snacks' }[l.descripcion] || 'Bazar';
     if (l.categoria === 'Torneo') return 'Torneos';
     return l.categoria || 'Otro';
   };

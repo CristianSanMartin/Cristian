@@ -1131,6 +1131,18 @@ test("caja: + TUU dentro de la venta (Enter, pegar varios, quitar) y cerrar la c
     await m.locator(".chip", { hasText: "$25.000" }).locator("[data-tuu-quitar]").click();
     assert.match(await m.locator("[data-tuu-chips]").textContent(), /TUU: 5 pagos · \$30\.500/);
     assert.equal(await m.locator('[data-tk-monto] [name="tkMonto"]').inputValue(), "30500");
+    // Bazar: tipos con precio propuesto (Agua $1.000, Bebida $1.200 por defecto, Energética $1.600).
+    await m.locator("[data-tk-add-monto]").click();
+    const baz = m.locator('[data-tk-monto]').last();
+    await baz.locator('[name="tkCat"]').selectOption("Bazar");
+    assert.deepEqual(await baz.locator('[name="tkTipo"] option').allTextContents(), ["Agua", "Bebida", "Energética", "Snack"]);
+    assert.equal(await baz.locator('[name="tkTipo"]').inputValue(), "Bebida");
+    assert.equal(await baz.locator('[name="tkMonto"]').inputValue(), "1200");
+    await baz.locator('[name="tkTipo"]').selectOption("Agua");
+    assert.equal(await baz.locator('[name="tkMonto"]').inputValue(), "1000");
+    await baz.locator('[name="tkTipo"]').selectOption("Energética");
+    assert.equal(await baz.locator('[name="tkMonto"]').inputValue(), "1600");
+    await baz.locator("[data-tk-quitar]").click();
     // Una venta en efectivo en el mismo ticket: el pago en efectivo se lleva lo que no cubre TUU.
     await m.locator("[data-tk-add-monto]").click();
     await m.locator('[data-tk-monto]').last().locator('[name="tkMonto"]').fill("5000");
