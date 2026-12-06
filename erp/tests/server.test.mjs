@@ -1895,3 +1895,32 @@ test("eliminar cliente: solo sin historial (ventas o torneos) y solo administrad
   assert.equal(s.ok("bootstrap").data.clientes.some(c => c.id === nuevo.id), false);
   assert.match(errorDe(s.call("eliminarCliente", { id: nuevo.id })), /no existe/);
 });
+
+test("abono de deuda en el mismo ticket: pagado con TUU, queda como abono de la venta y se deshace al volver a abrir", () => {
+  const s = createServer();
+  // Deuda: caja anterior con un ticket pendiente.
+  let caja = s.ok("abrirCaja", { fecha: "2026-11-20" }).result;
+  s.ok("guardarTicket", { cajaId: caja.id, cliente: "Cliente Deudor", lineas: [{ categoria: "Singles", monto: 10000 }], pagos: [{ medio: "pendiente", monto: 10000 }] });
+  s.ok("cerrarCaja", { id: caja.id });
+  const deuda = s.ok("bootstrap").data.ventas.find(v => v.cliente === "Cliente Deudor");
+  assert.equal(deuda.saldo, 10000);
+  // Hoy: inscripción + abono de 6.000 en un solo pago TUU.
+  caja = s.ok("abrirCaja", { fecha: "2026-11-27" }).result;
+  assert.match(errorDe(s.call("guardarTicket", { cajaId: caja.id, cliente: "Cliente Deudor", lineas: [{ categoria: "Abono", ventaId: deuda.id, monto: 12000 }], pagos: [{ medio: "debito", monto: 12000 }] })), /debe \$10000/);
+  assert.match(errorDe(s.call("guardarTicket", { cajaId: caja.id, cliente: "Cliente Deudor", lineas: [{ categoria: "Abono", ventaId: deuda.id, monto: 6000 }], pagos: [{ medio: "pendiente", monto: 6000 }] })), /no puede quedar pendiente/);
+  const t = s.ok("guardarTicket", { cajaId: caja.id, cliente: "Cliente Deudor", lineas: [{ categoria: "Singles", monto: 8000 }, { categoria: "Abono", ventaId: deuda.id, monto: 6000 }], pagos: [{ medio: "debito", monto: 14000 }] }).result;
+  s.ok("cerrarCaja", { id: caja.id });
+  let d = s.ok("bootstrap").data;
+  let v = d.ventas.find(x => x.id === deuda.id);
+  assert.equal(v.saldo, 4000, "la deuda baja en el abono");
+  const cob = v.cobros.find(c => /abono de deuda/.test(c.notas));
+  assert.deepEqual([cob.monto, cob.medioPago, cob.fecha], [6000, "debito", "2026-11-27"]);
+  assert.equal(d.ventas.filter(x => x.notas && x.notas.indexOf("Ticket " + t.id) === 0).length, 1, "solo se crea la venta de lo nuevo (singles)");
+  assert.ok(v.comision > 0, "la venta abonada lleva su parte de la comisión TUU");
+  // Volver a abrir el ticket deshace el abono.
+  s.ok("reabrirCaja", { id: caja.id });
+  s.ok("volverTicket", { id: t.id });
+  d = s.ok("bootstrap").data;
+  v = d.ventas.find(x => x.id === deuda.id);
+  assert.deepEqual([v.saldo, v.comision], [10000, 0]);
+});

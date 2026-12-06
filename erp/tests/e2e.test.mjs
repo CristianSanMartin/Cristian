@@ -1476,3 +1476,38 @@ test("clientes: eliminar desde Editar, con confirmación", { skip }, async () =>
     assert.deepEqual(errores, []);
   } finally { await browser.close(); }
 });
+
+test("caja: Buscar deuda en la venta y pagarla en el mismo ticket", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    const deudaId = await page.evaluate(async () => {
+      let c = (await GS.api("abrirCaja", { fecha: "2025-08-01" })).result;
+      await GS.api("guardarTicket", { cajaId: c.id, cliente: "Deudor De Prueba", lineas: [{ categoria: "Singles", monto: 9000 }], pagos: [{ medio: "pendiente", monto: 9000 }] });
+      await GS.api("cerrarCaja", { id: c.id });
+      c = (await GS.api("abrirCaja", { fecha: "2025-08-02" })).result;
+      const res = await GS.api("bootstrap");
+      GS.setData(res.data);
+      GS.filters("caja", { caja: "", tab: "caja" }).caja = c.id;
+      return res.data.ventas.find((v) => v.cliente === "Deudor De Prueba").id;
+    });
+    await page.click('[data-nav="caja"]');
+    await page.click('[data-action="nuevoTicket"]');
+    const m = modal(page);
+    await m.locator("[data-tk-buscar-deuda]").click();
+    await toast(page, /Escribe primero el nombre del cliente/);
+    await m.locator('[name="cliente"]').fill("Deudor De Prueba");
+    await m.locator("[data-tk-buscar-deuda]").click();
+    assert.match(await m.locator("[data-tk-deudas]").textContent(), new RegExp(deudaId + ".*debe \\$9\\.000"));
+    await m.locator('[data-tk-abonar="' + deudaId + '"]').click();
+    assert.match(await m.locator("[data-tk-deudas]").textContent(), /En el ticket/);
+    const linea = m.locator('[data-tk-monto][data-venta="' + deudaId + '"]');
+    assert.equal(await linea.locator('[name="tkMonto"]').inputValue(), "9000");
+    await linea.locator('[name="tkMonto"]').fill("5000");
+    await m.locator('[name="tkPagoMonto"]').first().fill("5000");
+    await m.locator('button[type="submit"]').click();
+    await toast(page, /Ticket TK-\d{8}-\d{2} registrado/);
+    assert.match(await page.locator("#caja-cuerpo tbody").textContent(), new RegExp("Abono deuda · " + deudaId));
+    assert.deepEqual(errores, []);
+  } finally { await browser.close(); }
+});

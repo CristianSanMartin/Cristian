@@ -90,6 +90,15 @@ const Cajas = {
           precioLista: precioLista, precio: x.precio === '' || x.precio == null ? precioLista : Util.entero(x.precio, 'El precio de ' + nombre, { min: 0 }),
         };
       }
+      // Abono a una deuda (venta con saldo) pagado en el mismo ticket: al cerrar la caja queda como abono de esa venta.
+      if (x.categoria === 'Abono') {
+        const v = Db.get('Ventas', String(x.ventaId || ''));
+        if (!v || v.anulada) throw new AppError('La venta ' + (x.ventaId || '') + ' a abonar no existe o está anulada.');
+        const saldo = Ventas.saldo(v);
+        const monto = Util.entero(x.monto != null && x.monto !== '' ? x.monto : x.precio, 'El abono a ' + v.id, { requerido: true, min: 1 });
+        if (monto > saldo) throw new AppError(v.id + ' debe $' + saldo + '; el abono no puede ser mayor.');
+        return { categoria: 'Abono', ventaId: v.id, descripcion: v.id, cantidad: 1, precio: monto, monto: monto };
+      }
       const categoria = Util.opcion(x.categoria, 'La categoría', CATEGORIAS_VENTA.filter((c) => c !== 'Ajuste'));
       // Cantidad × precio unitario (ej. 3 bebidas a $1.500); monto = total de la línea. Sin precio: monto directo.
       const cantidad = x.cantidad === '' || x.cantidad == null ? 1 : Util.entero(x.cantidad, 'La cantidad de ' + categoria, { min: 1 });
@@ -124,6 +133,11 @@ const Cajas = {
     }).filter((x) => x.monto > 0);
     const suma = pagos.reduce((t, x) => t + x.monto, 0);
     if (suma !== total) throw new AppError('Los pagos suman $' + suma + ' y el ticket es de $' + total + '.');
+    if (lineas.some((l) => l.categoria === 'Abono')) {
+      const ids = lineas.filter((l) => l.categoria === 'Abono').map((l) => l.ventaId);
+      if (ids.some((id, i) => ids.indexOf(id) !== i)) throw new AppError('Una misma venta aparece dos veces como abono.');
+      if (pagos.some((x) => x.medio === 'pendiente' || x.cuotas > 1)) throw new AppError('Un ticket con abono de deuda no puede quedar pendiente ni pagarse en cuotas.');
+    }
     if (pagos.some((x) => x.medio === 'pendiente') && (!cliente || Util.normalizar(cliente) === Util.normalizar(Clientes.GENERAL))) {
       throw new AppError('Un ticket con pago pendiente necesita el nombre del cliente.');
     }
@@ -182,6 +196,8 @@ const Cajas = {
       descuadres = Db.all('Abonos_TUU').filter((a) => a.ticketId === t.id && !a.cuotaId);
       const ventas = t.documentos.map((id) => Db.get('Ventas', id)).filter(Boolean);
       const cobros = Db.all('Cobros').filter((c) => t.documentos.indexOf(c.ventaId) !== -1);
+      // Abonos de deuda que hizo este ticket en ventas anteriores: se deshacen (la deuda vuelve).
+      const abonosDeuda = Db.all('Cobros').filter((c) => c.notas === etiqueta + ' · abono de deuda');
       const otros = cobros.filter((c) => !/^Ticket /.test(c.notas || '') || c.notas.indexOf(etiqueta) !== 0);
       if (otros.length) throw new AppError('Las ventas de ' + t.id + ' ya tienen abonos posteriores: corrígelas en Ventas.');
       if (ventas.some((v) => v.anulada)) throw new AppError('Una venta de ' + t.id + ' está anulada: corrígelo en Ventas.');
@@ -189,6 +205,7 @@ const Cajas = {
       const ids = ventas.map((v) => v.id);
       Db.all('Ventas_Lineas').filter((l) => ids.indexOf(l.ventaId) !== -1).forEach((l) => Db.remove('Ventas_Lineas', l.id));
       cobros.forEach((c) => Db.remove('Cobros', c.id));
+      abonosDeuda.forEach((c) => Db.remove('Cobros', c.id));
       ventas.forEach((v) => Db.remove('Ventas', v.id));
       cuotas.forEach((c) => Db.remove('Cuotas_TUU', c.id));
       // Si eran los últimos N° del correlativo, el próximo cierre los vuelve a usar.
@@ -203,6 +220,8 @@ const Cajas = {
       const contado = t.pagos.filter((g) => TUU_MEDIOS.indexOf(g.medio) !== -1 && !(g.cuotas > 1)).reduce((s, g) => s + g.monto, 0);
       const docs = Cajas._docs(caja).filter((d) => d.ticketId !== t.id);
       Db.update('Cajas', caja.id, Object.assign({ tuuTotal: Math.max(0, (caja.tuuTotal || 0) - contado), tuuDocs: JSON.stringify(docs) }, Util.sello(user)));
+      // Las ventas que recibieron el abono vuelven a su comisión sin la parte de este ticket.
+      if (abonosDeuda.length) Cajas._recalcularComisiones(Array.from(new Set(abonosDeuda.map((c) => c.ventaId))), user);
     }
     Db.update('Caja_Tickets', t.id, Object.assign({ estado: 'abierto', documentos: '' }, Util.sello(user)));
     Audit.log(user, 'volver a abrir', 'Ticket', t.id, { documentos: t.documentos.join(', '), cuadreTuu: descuadres.map((a) => a.idTransaccion).join(', ') });
@@ -291,11 +310,12 @@ const Cajas = {
       if (t.tipo !== 'venta') return;
       const grupos = {};
       t.lineas.forEach((l) => {
-        const k = l.productoId ? 'OC' : (PREFIJOS_VENTA[l.categoria] || 'OC');
+        // Cada abono de deuda es su propio documento (paga una venta que ya existe, no crea una nueva).
+        const k = l.categoria === 'Abono' ? 'AB|' + l.ventaId : l.productoId ? 'OC' : (PREFIJOS_VENTA[l.categoria] || 'OC');
         (grupos[k] = grupos[k] || []).push(l);
       });
       const docs = Object.keys(grupos).sort((a, b) => (a === 'OC' ? -1 : b === 'OC' ? 1 : a.localeCompare(b))).map((k) => ({
-        lineas: grupos[k], total: grupos[k].reduce((s, l) => s + (l.productoId ? l.precio * l.cantidad : l.monto), 0), medios: {}, partes: [],
+        abono: k.indexOf('AB|') === 0 ? k.slice(3) : '', lineas: grupos[k], total: grupos[k].reduce((s, l) => s + (l.productoId ? l.precio * l.cantidad : l.monto), 0), medios: {}, partes: [],
       }));
       t.pagos.forEach((x, ip) => {
         Cajas._repartir(x.monto, docs.map((d) => d.total)).forEach((v, i) => {
@@ -329,11 +349,22 @@ const Cajas = {
       const tuuDocs = [];
       const cuotas = [];
       const ventaIds = [];
+      const abonadas = [];   // ventas anteriores que recibieron un abono de deuda en esta caja
       let nMovs = 0;
       plan.forEach((x) => {
         const t = x.ticket;
         const ids = [];
         x.docs.forEach((d) => {
+          // Abono de deuda: un abono (Cobro) por medio de pago en la venta con saldo; su parte TUU entra al cuadre del informe.
+          if (d.abono) {
+            Object.keys(d.medios).filter((m) => d.medios[m] > 0).forEach((m) => Db.insert('Cobros', Object.assign({
+              id: Util.siguienteId('COB', 6), ventaId: d.abono, fecha: caja.fecha, monto: d.medios[m], medioPago: m, notas: 'Ticket ' + t.id + ' · abono de deuda',
+            }, sello)));
+            d.partes.filter((g) => TUU_MEDIOS.indexOf(g.medio) !== -1).forEach((g) => tuuDocs.push({ ventaId: d.abono, ticketId: t.id, pago: g.pago, medio: g.medio, monto: g.monto, cuotas: g.cuotas }));
+            d.ventaId = d.abono;
+            abonadas.push(d.abono);
+            return;
+          }
           const pagados = Object.keys(d.medios).filter((m) => m !== 'pendiente' && m !== 'cuotas' && d.medios[m] > 0).sort((a, b) => d.medios[b] - d.medios[a]);
           const principal = pagados[0] || (d.medios.cuotas ? 'credito' : 'efectivo');
           const v = Ventas.crear({
@@ -389,7 +420,7 @@ const Cajas = {
         estado: 'cerrada', tuuTotal: tuuTotal, depositoTuu: deposito != null ? deposito : (caja.depositoTuu || 0), tuuDocs: JSON.stringify(previos.concat(tuuDocs)),
         cerradaEn: Util.ahora(), cerradaPor: user.email,
       }, p.saldoCierre === '' || p.saldoCierre == null ? {} : { saldoCierre: String(Util.entero(p.saldoCierre, 'El saldo al cierre', { min: -1e12, max: 1e12 })) }, Util.sello(user)));
-      const comisionTuu = Cajas._recalcularComisiones(Array.from(new Set(previos.map((d) => d.ventaId).concat(ventaIds))), user);
+      const comisionTuu = Cajas._recalcularComisiones(Array.from(new Set(previos.map((d) => d.ventaId).concat(ventaIds).concat(abonadas))), user);
       Db.update('Cajas', caja.id, { comisionTuu: comisionTuu });
       Audit.log(user, 'cerrar', 'Caja', caja.id, { tickets: tickets.length, ventas: ventaIds.length, movimientos: nMovs, tuu: tuuContado, deposito: deposito, comision: comisionTuu, cuotas: cuotas.length });
       return { ventas: ventaIds.length, movimientos: nMovs, tickets: tickets.length, comisionTuu: comisionTuu, cuotas: cuotas.length };

@@ -57,7 +57,7 @@
 
   /** Ticket con inscripciones de torneo que aún no se cobran (pago pendiente): se resalta en la lista. */
   const porCobrarTorneo = (t) => t.estado === 'abierto' && t.lineas.some((l) => l.tj) && t.pagos.some((p) => p.medio === 'pendiente');
-  const lineaTexto = (l) => (l.productoId ? l.cantidad + ' × ' + l.producto : l.categoria ? (l.cantidad > 1 ? l.cantidad + ' × ' : '') + (data().catalogos.egresosCaja[l.categoria] ? data().catalogos.egresosCaja[l.categoria].label : l.categoria) + (l.juego && l.juego !== 'Pokémon' ? ' ' + l.juego : '') + (l.descripcion ? ' · ' + l.descripcion : '') : '');
+  const lineaTexto = (l) => (l.categoria === 'Abono' ? 'Abono deuda · ' + l.ventaId : l.productoId ? l.cantidad + ' × ' + l.producto : l.categoria ? (l.cantidad > 1 ? l.cantidad + ' × ' : '') + (data().catalogos.egresosCaja[l.categoria] ? data().catalogos.egresosCaja[l.categoria].label : l.categoria) + (l.juego && l.juego !== 'Pokémon' ? ' ' + l.juego : '') + (l.descripcion ? ' · ' + l.descripcion : '') : '');
   // Varios pagos del mismo medio (ej. las pasadas de TUU de un evento) se resumen: "TUU débito $185.000 (9 pagos)".
   const pagosTexto = (t) => {
     if (t.tipo === 'egreso') return data().catalogos.cuentas[t.cuenta] || 'Caja';
@@ -220,6 +220,16 @@
       const esBazar = cat === 'Bazar';
       const cant = l ? l.cantidad || 1 : 1;
       const precio = l ? l.precio || (l.monto ? l.monto / cant : '') : '';
+      // Abono a una deuda (venta anterior con saldo): se paga en este mismo ticket y queda ligado al pago (TUU incluido).
+      if (cat === 'Abono') {
+        const v = d.ventas.find((x) => x.id === l.ventaId);
+        const debe = v ? v.saldo : precio;
+        return '<tr data-tk-monto data-uid="' + uid + '" data-venta="' + esc(l.ventaId) + '"><td><div class="tk-concepto"><input type="hidden" name="tkCat" value="Abono"><input type="hidden" name="tkDesc" value="' + esc(l.ventaId) + '">' +
+          '<span class="badge st-parcial" style="align-self:center;justify-self:start;">Abono deuda</span><span style="align-self:center;">' + esc(l.ventaId) + (v ? ' · ' + fmt.date(v.fecha) + ' · debe ' + fmt.money(debe) : '') + '</span></div></td>' +
+          '<td><input class="qty-input" style="width:64px" type="number" name="tkMCant" value="1" hidden></td>' +
+          '<td><input class="qty-input price-input" style="width:100px" type="number" min="1" max="' + debe + '" step="1" name="tkMonto" value="' + esc(precio) + '" title="Abono (máximo lo que debe)"></td>' +
+          '<td class="cell-num right" data-tk-sub>—</td><td><button type="button" class="btn small ghost" data-tk-quitar title="Quitar">✕</button></td></tr>';
+      }
       return '<tr data-tk-monto data-uid="' + uid + '"' + (l && l.tj ? ' data-tj="' + esc(l.tj) + '"' : '') + '><td>' + (l && l.tj
         ? '<input type="hidden" name="tkCat" value="Torneo"><input type="hidden" name="tkDesc" value="' + esc(desc) + '"><span class="badge st-pedido">Inscripción</span> ' + esc(desc)
         // Bazar tiene su propio botón: la línea queda fija en Bazar (solo se elige el tipo). Las demás no ofrecen
@@ -255,7 +265,9 @@
         '<tbody data-tk-lineas>' + (t ? t.lineas.map((l) => (l.productoId ? filaProd(l) : filaMonto(l))).join('') : '') + '</tbody></table></div>' +
         '<div class="btn-row" style="margin-top:8px;"><button type="button" class="btn small secondary" data-tk-add-prod>' + GS.icon('plus', 2.4) + 'Producto sellado</button>' +
         '<button type="button" class="btn small secondary" data-tk-add-monto>' + GS.icon('plus', 2.4) + 'Singles y otros</button>' +
-        '<button type="button" class="btn small secondary" data-tk-add-bazar>' + GS.icon('plus', 2.4) + 'Bazar</button></div>' +
+        '<button type="button" class="btn small secondary" data-tk-add-bazar>' + GS.icon('plus', 2.4) + 'Bazar</button>' +
+        '<button type="button" class="btn small ghost" data-tk-buscar-deuda title="Busca las deudas del cliente escrito arriba para pagarlas en este ticket">' + GS.icon('search') + 'Buscar deuda</button></div>' +
+        '<div data-tk-deudas hidden class="panel" style="margin-top:10px;padding:12px;"></div>' +
         // Ventana de productos disponibles: buscar y tocar para agregar.
         '<div data-tk-picker hidden class="panel" style="margin-top:10px;padding:12px;border:1px solid var(--gold, #f5b800);">' +
           '<div class="field-row" style="margin-bottom:8px;"><div class="search-box" style="flex:1;">' + GS.icon('search') + '<input type="text" data-tk-buscar placeholder="Buscar producto, edición o idioma…" autocomplete="off"></div></div>' +
@@ -283,6 +295,24 @@
         const pagos = form.querySelector('[data-tk-pagos]');
         let pagoTocado = !!t && !(t.pagos.length === 1 && t.pagos[0].medio === 'pendiente');
         const picker = form.querySelector('[data-tk-picker]');
+        // "Buscar deuda": con el nombre del cliente, sus ventas con saldo (de cajas ya cerradas) para pagarlas en este ticket.
+        const panelDeudas = form.querySelector('[data-tk-deudas]');
+        function buscarDeuda() {
+          const nombre = form.elements.cliente.value.trim();
+          if (!nombre) { GS.toast('Escribe primero el nombre del cliente.', true); return; }
+          const cli = d.clientes.find((c) => GS.norm(c.nombre) === GS.norm(nombre));
+          const ya = Array.from(cuerpo.querySelectorAll('[data-venta]')).map((tr) => tr.dataset.venta);
+          const deudas = cli ? d.ventas.filter((v) => v.clienteId === cli.id && !v.anulada && v.saldo > 0).sort((a, b) => a.fecha.localeCompare(b.fecha)) : [];
+          panelDeudas.hidden = false;
+          panelDeudas.innerHTML = '<div class="field-row" style="justify-content:space-between;margin-bottom:6px;"><strong>Deudas de ' + esc(cli ? cli.nombre : nombre) + '</strong>' +
+            '<button type="button" class="btn small ghost" data-tk-cerrar-deudas>Cerrar</button></div>' +
+            (!cli ? '<p class="hint">No hay un cliente registrado con ese nombre.</p>'
+              : !deudas.length ? '<p class="hint">No tiene deudas vigentes. Lo pendiente en tickets de la caja abierta se cobra editando ese ticket (o con "Cobrar juntos").</p>'
+              : '<table class="data-table" style="min-width:0"><tbody>' + deudas.map((v) => '<tr><td class="cell-strong">' + esc(v.id) + '</td><td class="nowrap">' + fmt.date(v.fecha) + '</td><td class="cell-num right">debe <strong>' + fmt.money(v.saldo) + '</strong></td>' +
+                '<td class="right">' + (ya.indexOf(v.id) !== -1 ? '<span class="badge st-ok">En el ticket</span>' : '<button type="button" class="btn small secondary" data-tk-abonar="' + esc(v.id) + '" data-saldo="' + v.saldo + '">Pagar</button>') + '</td></tr>').join('') + '</tbody></table>' +
+                '<p class="hint">Cada deuda se agrega como una línea "Abono deuda" (puedes bajar el monto para abonar una parte). Al cerrar la caja queda como abono de esa venta, ligado al mismo pago (y al voucher TUU).</p>');
+        }
+        panelDeudas.addEventListener('click', (e) => { if (e.target.closest('[data-tk-cerrar-deudas]')) panelDeudas.hidden = true; });
         const lista = form.querySelector('[data-tk-lista]');
         const buscar = form.querySelector('[data-tk-buscar]');
         const enTicket = (pid) => Array.from(cuerpo.querySelectorAll('[data-tk-prod]')).filter((tr) => tr.dataset.pid === pid).reduce((s, tr) => s + (Number(tr.querySelector('[name="tkCant"]').value) || 0), 0);
@@ -416,6 +446,12 @@
           else if (e.target.closest('[data-tuu-pegar-ver]')) { e.preventDefault(); const pg = form.querySelector('[data-tuu-pegar]'); pg.hidden = !pg.hidden; if (!pg.hidden) form.querySelector('[data-tuu-lista]').focus(); return; }
           else if (e.target.closest('[data-tuu-add-lista]')) { const ta = form.querySelector('[data-tuu-lista]'); agregarTuu(GS.leerMontos(ta.value)); ta.value = ''; form.querySelector('[data-tuu-pegar]').hidden = true; form.querySelector('[data-tuu-prev]').textContent = '0 montos'; }
           else if (e.target.closest('[data-tuu-quitar]')) quitarTuu(Number(e.target.closest('[data-tuu-quitar]').dataset.tuuQuitar));
+          else if (e.target.closest('[data-tk-buscar-deuda]')) { buscarDeuda(); return; }
+          else if (e.target.closest('[data-tk-abonar]')) {
+            const b = e.target.closest('[data-tk-abonar]');
+            cuerpo.insertAdjacentHTML('beforeend', filaMonto({ categoria: 'Abono', ventaId: b.dataset.tkAbonar, cantidad: 1, precio: Number(b.dataset.saldo) }));
+            buscarDeuda();
+          }
           else if (e.target.closest('[data-tk-add-bazar]')) {
             cuerpo.insertAdjacentHTML('beforeend', filaMonto({ categoria: 'Bazar', descripcion: tipoBazarDef, cantidad: 1, precio: preciosBazar[tipoBazarDef] || '' }));
             cuerpo.lastElementChild.querySelector('[name="tkTipo"]').focus();
@@ -480,7 +516,7 @@
           const cat = tr.querySelector('[name="tkCat"]').value;
           const tipo = tr.querySelector('[name="tkTipo"]');
           if (precio && cat === 'Bazar' && !tipo.value) throw new Error('En Bazar elige el tipo (agua, bebida, energética o snack).');
-          return precio ? { categoria: cat, descripcion: cat === 'Bazar' ? tipo.value : cat === 'Singles' ? '' : tr.querySelector('[name="tkDesc"]').value, cantidad: tr.querySelector('[name="tkMCant"]').value || 1, precio: precio, tj: tr.dataset.tj || '',
+          return precio ? { categoria: cat, descripcion: cat === 'Bazar' ? tipo.value : cat === 'Singles' ? '' : tr.querySelector('[name="tkDesc"]').value, cantidad: tr.querySelector('[name="tkMCant"]').value || 1, precio: precio, tj: tr.dataset.tj || '', ventaId: tr.dataset.venta || '',
             juego: cat === 'Singles' && tr.querySelector('[name="tkJuego"]') ? tr.querySelector('[name="tkJuego"]').value : '' } : null;
         }).filter(Boolean);
         const pagos = Array.from(form.querySelectorAll('[data-tk-pago]')).map((f) => ({ medio: f.querySelector('[name="tkMedio"]').value, monto: f.querySelector('[name="tkPagoMonto"]').value,
@@ -627,6 +663,7 @@
       nTickets++;
       const vistos = new Set();
       t.lineas.forEach((l) => {
+        if (l.categoria === 'Abono') return;   // un abono de deuda no es venta del día
         const k = familia(l);
         const monto = l.productoId ? l.precio * l.cantidad : (l.monto || (l.precio || 0) * (l.cantidad || 1));
         const r = fam[k] = fam[k] || { familia: k, monto: 0, unidades: 0, tickets: 0 };
