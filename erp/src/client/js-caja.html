@@ -647,7 +647,7 @@
   const familia = (l) => {
     if (l.productoId) return 'Sellados';
     if (l.categoria === 'Singles') return 'Singles ' + (l.juego || 'Pokémon');
-    if (l.categoria === 'Bazar') return { Agua: 'Agua', Bebida: 'Bebidas', 'Energética': 'Energéticas', Snack: 'Snacks' }[l.descripcion] || 'Bazar';
+    if (l.categoria === 'Bazar') return 'Bazar';   // todo el bazar junto (agua, bebidas, energéticas, snacks)
     if (l.categoria === 'Torneo') return 'Torneos';
     return l.categoria || 'Otro';
   };
@@ -689,7 +689,7 @@
             filas.map((r) => '<tr><td class="cell-strong">' + esc(r.familia) + '</td><td class="cell-num right">' + fmt.num(r.unidades) + '</td><td class="cell-num right">' + r.tickets + '</td><td class="cell-num right"><strong>' + fmt.money(r.monto) + '</strong></td><td class="cell-num right">' + Math.round(r.monto / (total || 1) * 100) + '%</td></tr>').join('') +
             '<tr class="subtotal"><td class="cell-strong">Total</td><td></td><td class="cell-num right">' + nTickets + '</td><td class="cell-num right"><strong>' + fmt.money(total) + '</strong></td><td class="cell-num right">100%</td></tr>' +
           '</tbody></table></div>' +
-          '<p class="table-note">Venta con IVA de los tickets (sin anulados ni salidas). Sellados = productos del inventario; singles por juego; bazar separado en bebidas y snacks.</p>'
+          '<p class="table-note">Venta con IVA de los tickets (sin anulados ni salidas). Sellados = productos del inventario; singles por juego; bazar = agua, bebidas, energéticas y snacks juntos.</p>'
         : GS.empty('Sin ventas', 'No hay tickets de venta en ' + (periodo === 'mes' ? 'este mes.' : 'esta caja.'), 'caja'));
   }
   const MESES_CAJA = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];

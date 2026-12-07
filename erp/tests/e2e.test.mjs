@@ -1406,8 +1406,8 @@ test("caja: informe de venta por familia (día y mes) con gráfico", { skip }, a
     await page.click('[data-nav="caja"]');
     await page.click('[data-action="tab"][data-id="caja.informe"]');
     const filas = await page.$$eval("#caja-cuerpo tbody tr", (a) => a.map((x) => x.innerText.replace(/\s+/g, " ").trim()));
-    assert.deepEqual(filas, ["Torneos 1 1 $8.000 42%", "Singles Pokémon 1 1 $5.000 26%", "Bebidas 2 1 $3.000 16%", "Singles MyL 1 1 $2.000 11%", "Snacks 1 1 $1.000 5%", "Total 3 $19.000 100%"]);
-    assert.equal(await page.locator(".inf-fila").count(), 5, "una barra por familia");
+    assert.deepEqual(filas, ["Torneos 1 1 $8.000 42%", "Singles Pokémon 1 1 $5.000 26%", "Bazar 3 1 $4.000 21%", "Singles MyL 1 1 $2.000 11%", "Total 3 $19.000 100%"]);
+    assert.equal(await page.locator(".inf-fila").count(), 4, "una barra por familia");
     await page.selectOption('[data-filter="caja.periodo"]', "mes");
     assert.match(await page.locator("#caja-cuerpo").textContent(), /Julio 2025 \(1 caja\)/);
     assert.deepEqual(errores, []);
