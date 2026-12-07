@@ -51,20 +51,15 @@
     });
     const ingresos = Object.keys(cats.ingreso).map((c) => porMov['ingreso|' + c]).filter(Boolean);
 
-    // Compras con factura: en el flujo cuentan en el mes en que se pagaron (pagos conciliados desde la
-    // caja); lo no pagado, en el mes de la factura. El crédito fiscal (IVA) va siempre por la factura.
-    const facturas = fila('Compras con factura (según pago)');
+    // Compras con factura: cuentan en el mes de la factura (su fecha), por el total con IVA, se paguen cuando se paguen.
+    // El crédito fiscal (IVA) también va por la factura.
+    const facturas = fila('Compras con factura');
     const credito = new Array(12).fill(0);
-    const pagos = {};
-    (data().pagosFacturas || []).forEach((p) => { (pagos[p.compraId] = pagos[p.compraId] || []).push(p); });
     data().compras.forEach((c) => {
       const iFac = mes(c.fecha);
-      if (iFac >= 0) credito[iFac] += c.iva;
-      const suyos = pagos[c.id] || [];
-      let pagado = 0;
-      suyos.forEach((p) => { pagado += p.monto; const i = mes(p.fecha); if (i >= 0) facturas.valores[i] += p.monto; });
-      const resto = c.total - pagado;
-      if (iFac >= 0 && (!suyos.length || resto > 2000)) facturas.valores[iFac] += suyos.length ? resto : c.total;
+      if (iFac < 0) return;
+      credito[iFac] += c.iva;
+      facturas.valores[iFac] += c.total;
     });
     // Uso interno: lo pagado por esas unidades pasa de compras de mercadería a GOPM (al costo con IVA, en el mes de la salida).
     const internoGopm = fila(cats.egreso.gopm || 'GOPM');
@@ -122,7 +117,7 @@
       grupo('Singles (por lote)') + r.singles.map((f, i) => fila(f, i === 2)).join('') +
       grupo('Impuestos') + fila(r.iva, true) +
       '</tbody></table></div>' +
-      '<p class="table-note">Ventas y compras con factura incluyen IVA. Las compras con factura cuentan en el mes en que se pagaron (pagos conciliados desde la caja); si no hay pago registrado, en el mes de la factura. Flujo del mes = ventas + otros ingresos − egresos. ' +
+      '<p class="table-note">Ventas y compras con factura incluyen IVA. Las compras con factura cuentan en el mes de la factura (su fecha), por el total con IVA, aunque se paguen después. Flujo del mes = ventas + otros ingresos − egresos. ' +
       'Los productos sacados del inventario para uso interno se suman a GOPM al costo con IVA y se restan de las compras con factura (el total de egresos no cambia). ' +
       'IVA estimado = IVA de las ventas − IVA de las facturas de compra y de los gastos marcados "con factura".</p>';
   }
