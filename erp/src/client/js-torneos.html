@@ -36,7 +36,8 @@
     // Standing final de TOM: viene un "pod" por división (Junior, Senior, Masters), cada uno numerado desde 1.
     const lugar = {};
     const divisiones = Array.from(xml.querySelectorAll('standings pod[type="finished"]'));
-    divisiones.forEach((pod) => pod.querySelectorAll('player').forEach((p) => { lugar[p.getAttribute('id')] = Number(p.getAttribute('place')) || 0; }));
+    const division = {};
+    divisiones.forEach((pod, d) => pod.querySelectorAll('player').forEach((p) => { lugar[p.getAttribute('id')] = Number(p.getAttribute('place')) || 0; division[p.getAttribute('id')] = d; }));
     const variasDivisiones = divisiones.filter((pod) => pod.querySelector('player')).length > 1;
     const limpio = (x) => (x === '.' ? '' : x);
     const jugadores = Array.from(xml.querySelectorAll('tournament > players > player')).map((p) => {
@@ -69,8 +70,18 @@
       const pct = (j) => { const g = j.w + j.l + j.t; return g ? Math.max(0.25, (j.w + j.t / 2) / g) : 0.25; };
       const owp = (j) => (j.rivales.length ? j.rivales.reduce((s, r) => s + pct(r), 0) / j.rivales.length : 0);
       const oowp = (j) => (j.rivales.length ? j.rivales.reduce((s, r) => s + owp(r), 0) / j.rivales.length : 0);
-      jugadores.slice().sort((x, y) => pts(y) - pts(x) || owp(y) - owp(x) || oowp(y) - oowp(x) || (x.lugar || 999) - (y.lugar || 999))
-        .forEach((j, i) => { j.lugar = i + 1; });
+      // Dentro de cada división manda el orden oficial de TOM (sus desempates son los correctos); las divisiones se
+      // intercalan por puntos y, entre divisiones, por % de los rivales. Sin standing, todos van en una sola lista.
+      const mejor = (x, y) => pts(y) - pts(x) || owp(y) - owp(x) || oowp(y) - oowp(x);
+      const listas = {};
+      jugadores.forEach((j) => { const d = division[j.popId] != null && j.lugar ? 'd' + division[j.popId] : 'sin'; (listas[d] = listas[d] || []).push(j); });
+      Object.keys(listas).forEach((k) => listas[k].sort(k === 'sin' ? mejor : (x, y) => x.lugar - y.lugar));
+      const colas = Object.values(listas);
+      let n = 0;
+      while (colas.some((c) => c.length)) {
+        const c = colas.filter((q) => q.length).reduce((a, b) => (mejor(a[0], b[0]) <= 0 ? a : b));
+        c.shift().lugar = ++n;
+      }
     }
     jugadores.forEach((j) => { delete j.rivales; });
     jugadores.sort((a, b) => (a.lugar || 999) - (b.lugar || 999));

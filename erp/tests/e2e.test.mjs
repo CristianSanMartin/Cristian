@@ -1511,3 +1511,29 @@ test("caja: Buscar deuda en la venta y pagarla en el mismo ticket", { skip }, as
     assert.deepEqual(errores, []);
   } finally { await browser.close(); }
 });
+
+test(".tdf con varias divisiones: dentro de cada división manda el orden oficial de TOM", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page } = await abrir(browser);
+    const xml = `<?xml version="1.0"?><tournament type="2"><data><name>Prueba</name><startdate>12/06/2026</startdate></data>
+      <players>
+        <player userid="1"><firstname>Ana</firstname><lastname>A</lastname></player>
+        <player userid="2"><firstname>Beto</firstname><lastname>B</lastname></player>
+        <player userid="3"><firstname>Caro</firstname><lastname>C</lastname></player>
+        <player userid="4"><firstname>Dani</firstname><lastname>D</lastname></player>
+        <player userid="5"><firstname>Juni</firstname><lastname>J</lastname></player>
+      </players>
+      <pods><pod><rounds>
+        <round number="1"><matches><match outcome="1"><player1 userid="1"/><player2 userid="3"/></match><match outcome="1"><player1 userid="2"/><player2 userid="4"/></match><match outcome="5"><player userid="5"/></match></matches></round>
+        <round number="2"><matches><match outcome="1"><player1 userid="3"/><player2 userid="4"/></match><match outcome="5"><player userid="1"/></match><match outcome="5"><player userid="2"/></match><match outcome="5"><player userid="5"/></match></matches></round>
+      </rounds></pod></pods>
+      <standings>
+        <pod category="2" type="finished"><player id="2" place="1"/><player id="1" place="2"/><player id="3" place="3"/><player id="4" place="4"/></pod>
+        <pod category="0" type="finished"><player id="5" place="1"/></pod>
+      </standings></tournament>`;
+    const orden = await page.evaluate((t) => GS.leerTdf(t).jugadores.map((j) => j.lugar + " " + j.nombrePila), xml);
+    // Ana tiene mejor % de rivales que Beto, pero TOM puso a Beto 1° en su división: se respeta. Juni (otra división) se intercala por puntos.
+    assert.deepEqual(orden, ["1 Beto", "2 Ana", "3 Juni", "4 Caro", "5 Dani"]);
+  } finally { await browser.close(); }
+});
