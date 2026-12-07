@@ -113,10 +113,13 @@
       const medios = data().catalogos.mediosCaja;
       el.innerHTML = '<div class="kpi-grid">' +
         kpi('Ventas', fmt.money(r.ventas), r.nVentas + (r.nVentas === 1 ? ' ticket' : ' tickets')) +
-        kpi('Por medio de pago', Object.keys(medios).filter((m) => r.medios[m]).map((m) => '<div style="font-size:13px;">' + esc(medios[m]) + ' <strong>' + fmt.money(r.medios[m]) + '</strong></div>').join('') || '—', '') +
+        // La comisión TUU va bajo los medios de pago (lo cobrado con TUU ya aparece ahí).
+        kpi('Por medio de pago', Object.keys(medios).filter((m) => r.medios[m]).map((m) => '<div style="font-size:13px;">' + esc(medios[m]) + ' <strong>' + fmt.money(r.medios[m]) + '</strong></div>').join('') || '—',
+          r.tuu || c.tuuTotal ? (abierta ? 'comisión TUU estimada ' + fmt.money(comisionEstimada(c)) : 'comisión TUU ' + fmt.money(c.comisionTuu) + (c.depositoTuu ? ' · depósito ' + fmt.money(c.depositoTuu) : '') + cuotasPorLlegar(c)) : '') +
         kpi('Compras y gastos', fmt.money(r.salidas), r.nSalidas + (r.nSalidas === 1 ? ' salida' : ' salidas')) +
-        kpi(abierta ? 'Cobrado con TUU' : 'TUU: comisión', abierta ? fmt.money(r.tuu) : fmt.money(c.comisionTuu),
-          abierta ? (r.tuu ? 'comisión estimada ' + fmt.money(comisionEstimada(c)) + ' · ' : '') + 'el depósito llega en 2 días hábiles' : (c.depositoTuu ? 'depósito ' + fmt.money(c.depositoTuu) + ' de ' + fmt.money(c.tuuTotal) : c.tuuTotal ? 'cobrada o estimada al contado' : 'sin pagos con TUU') + cuotasPorLlegar(c)) + '</div>' +
+        // Efectivo real del día: lo cobrado en efectivo − compras y gastos pagados en efectivo (lo que debería haber en la caja).
+        (() => { const ef = efectivoDia(c); const entra = ef + salidasEfectivo(c); return kpi('Efectivo del día', '<span class="' + (ef < 0 ? 'text-danger' : '') + '">' + fmt.money(ef) + '</span>',
+          'entró ' + fmt.money(entra) + ' − compras y gastos en efectivo ' + fmt.money(salidasEfectivo(c))); })() + '</div>' +
         '<div class="btn-row" style="margin:6px 0 14px;">' +
         (abierta && op ? '<button class="btn" data-action="nuevoTicket">' + GS.icon('plus', 2.4) + 'Venta</button>' +
           '<button class="btn secondary" data-action="nuevaSalidaCaja">' + GS.icon('plus', 2.4) + 'Compra / gasto</button>' : '') +
@@ -705,6 +708,13 @@
    * Efectivo del día según lo registrado: cobros en efectivo de los tickets − compras/gastos pagados con la caja
    * − movimientos manuales en efectivo de esa fecha (ej. aseo en el súper) + abonos de clientes en efectivo ese día.
    */
+  /** Compras y gastos pagados en efectivo ese día (tickets de salida con la caja + movimientos manuales en efectivo). */
+  function salidasEfectivo(c) {
+    let e = 0;
+    vivos(c).forEach((t) => { if (t.tipo === 'egreso' && t.cuenta !== 'banco') e += t.total; });
+    (data().movimientos || []).forEach((m) => { if (!m.anulado && m.fecha === c.fecha && m.cuenta === 'caja' && m.tipo === 'egreso' && !/^TK-/.test(m.referencia || '')) e += m.monto; });
+    return e;
+  }
   function efectivoDia(c) {
     let e = 0;
     vivos(c).forEach((t) => {
