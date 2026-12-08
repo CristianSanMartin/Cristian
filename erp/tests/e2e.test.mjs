@@ -1586,3 +1586,22 @@ test("caja: compra de singles en abonos y Por pagar a clientes en el Dashboard",
     assert.deepEqual(errores, []);
   } finally { await browser.close(); }
 });
+
+test("torneos: filtro por mes y fila de totales", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    await page.click('[data-nav="torneos"]');
+    const opciones = await page.$$eval('[data-filter="torneos.mes"] option', (o) => o.map((x) => x.value));
+    assert.equal(opciones[0], "");
+    assert.match(await page.locator("#view tfoot").textContent(), /Total · \d+ torneos?/);
+    const ts = await page.evaluate(() => GS.state.data.torneos.map((t) => ({ mes: t.fecha.slice(0, 7), ins: t.resultado.inscripciones })));
+    const mes = opciones[1];
+    await page.selectOption('[data-filter="torneos.mes"]', mes);
+    const delMes = ts.filter((t) => t.mes === mes);
+    assert.equal(await page.locator("#view tbody tr.fila-compra").count(), delMes.length);
+    const total = delMes.reduce((s, t) => s + t.ins, 0).toLocaleString("es-CL");
+    assert.match(await page.locator("#view tfoot").textContent(), new RegExp("\\$" + total.replace(/\./g, "\\.")));
+    assert.deepEqual(errores, []);
+  } finally { await browser.close(); }
+});

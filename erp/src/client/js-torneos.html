@@ -277,7 +277,12 @@
       const delMes = ts.filter((t) => t.fecha.slice(0, 7) === mes);
       const suma = (arr, k) => arr.reduce((s, t) => s + t.resultado[k], 0);
       const sumaB = (arr, k) => arr.reduce((s, t) => s + t.resultado.bruto[k], 0);
-      const f = GS.filters('torneos', { tab: 'lista' });
+      const f = GS.filters('torneos', { tab: 'lista', mes: '' });
+      // Filtro por mes (todos por defecto) y totales de lo que se ve en la tabla.
+      const MESES_T = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+      const meses = Array.from(new Set(ts.map((t) => t.fecha.slice(0, 7)))).sort().reverse();
+      const delFiltro = f.mes ? ts.filter((t) => t.fecha.slice(0, 7) === f.mes) : ts;
+      const filasT = GS.tablaAplicar('torneos', delFiltro, colsTorneos);
       // Story IG (Pokémon, desde el .tdf) y Story MyL (Mitos y Leyendas: mismo diseño, datos a mano).
       const story = op && (f.tab === 'story' || f.tab === 'storymyl');
       const tab = (id, label) => '<button class="tab' + (id === (story ? f.tab : 'lista') ? ' active' : '') + '" data-action="tab" data-id="torneos.' + id + '">' + label + '</button>';
@@ -297,16 +302,23 @@
         kpi('Inscripciones del mes', fmt.money(suma(delMes, 'inscripciones')), 'con IVA') +
         kpi('Margen del mes', '<span class="' + signo(sumaB(delMes, 'margen')) + '">' + fmt.money(sumaB(delMes, 'margen')) + '</span>', 'torneos · + ' + fmt.money(sumaB(delMes, 'gananciaPremios')) + ' de los premios en sus facturas') +
         kpi('Por cobrar', fmt.money(suma(ts, 'porCobrar')), 'inscripciones pendientes o adeudadas') + '</div>' +
+        '<div class="filters-bar"><div class="select-input"><select data-filter="torneos.mes" aria-label="Mes">' +
+          GS.options([{ value: '', label: 'Todos los meses' }].concat(meses.map((m) => ({ value: m, label: MESES_T[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4) }))), f.mes) + '</select></div></div>' +
         // Tabla con el menú ▾ de cada columna (ordenar y filtrar), como las demás tablas.
         '<div class="table-wrap"><table class="data-table"><thead><tr><th></th>' + GS.tablaEncabezado('torneos', colsTorneos) + '</tr></thead><tbody>' +
-        (ts.length ? (GS.tablaAplicar('torneos', ts, colsTorneos).map((t) => {
+        (ts.length ? (filasT.map((t) => {
           const open = abiertos.has(t.id);
           return '<tr class="fila-compra' + (open ? ' abierta' : '') + '" data-action="verTorneo" data-id="' + esc(t.id) + '"><td><span class="chev">' + (open ? '▾' : '▸') + '</span></td>' +
             colsTorneos.map((c) => '<td class="' + (c.right ? 'cell-num right ' : '') + (c.clase || '') + '">' + c.celda(t) + '</td>').join('') + '</tr>' +
             (open ? '<tr class="detalle-row"><td colspan="10">' + detalle(t) + '</td></tr>' : '');
         }).join('') || '<tr><td colspan="10" class="muted center" style="padding:14px;">Ningún torneo coincide con los filtros.</td></tr>')
           : '<tr><td colspan="10">' + GS.empty('Sin torneos', 'Sube el archivo .tdf que exporta TOM al terminar el torneo.', 'torneos') + '</td></tr>') +
-        '</tbody></table></div>';
+        '</tbody>' + (filasT.length ? '<tfoot><tr class="total-row"><td></td><td colspan="2">Total · ' + filasT.length + (filasT.length === 1 ? ' torneo' : ' torneos') + '</td>' +
+          '<td class="cell-num right">' + fmt.num(suma(filasT, 'jugadores')) + '</td><td class="cell-num right">' + fmt.money(suma(filasT, 'inscripciones')) + '</td>' +
+          '<td class="cell-num right">' + fmt.money(suma(filasT, 'premiosBruto')) + '</td><td class="cell-num right">' + fmt.money(suma(filasT, 'juez')) + '</td>' +
+          '<td class="cell-num right"><strong class="' + signo(sumaB(filasT, 'margen')) + '">' + fmt.money(sumaB(filasT, 'margen')) + '</strong></td>' +
+          '<td class="cell-num right">' + fmt.money(sumaB(filasT, 'gananciaPremios')) + '</td><td class="cell-num right">' + fmt.money(suma(filasT, 'porCobrar')) + '</td></tr></tfoot>' : '') +
+        '</table></div>';
       const input = document.getElementById('tdf-input');
       if (input) input.addEventListener('change', async () => {
         const f = input.files[0];
