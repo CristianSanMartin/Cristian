@@ -1537,3 +1537,20 @@ test(".tdf con varias divisiones: dentro de cada división manda el orden oficia
     assert.deepEqual(orden, ["1 Beto", "2 Ana", "3 Juni", "4 Caro", "5 Dani"]);
   } finally { await browser.close(); }
 });
+
+test("torneos: la tabla tiene el menú ▾ de cada columna (filtrar y ordenar)", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    await page.click('[data-nav="torneos"]');
+    assert.equal(await page.locator('#view thead [data-action="menuColumna"][data-id^="torneos|"]').count(), 9);
+    const total = await page.locator("#view tbody tr.fila-compra").count();
+    assert.ok(total >= 1);
+    await page.click('[data-action="menuColumna"][data-id="torneos|torneo"]');
+    await page.locator(".col-menu [data-todos]").uncheck();
+    await page.locator(".col-menu .col-menu-lista input").first().check();
+    await page.click(".col-menu [data-aplicar]");
+    assert.equal(await page.locator("#view tbody tr.fila-compra").count(), 1);
+    assert.deepEqual(errores, []);
+  } finally { await browser.close(); }
+});

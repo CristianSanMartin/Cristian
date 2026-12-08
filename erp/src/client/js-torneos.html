@@ -248,6 +248,26 @@
 
   /* ---------- vista ---------- */
 
+  /* ---------- tabla de torneos (columnas con orden y filtro) ---------- */
+  const colsTorneos = [
+    { id: 'fecha', label: 'Fecha', clase: 'nowrap', valor: (t) => t.fecha, texto: (t) => fmt.date(t.fecha), celda: (t) => fmt.date(t.fecha) },
+    { id: 'torneo', label: 'Torneo', valor: (t) => t.nombre, texto: (t) => t.nombre + ' · ' + t.formato,
+      celda: (t) => '<div class="cell-strong">' + esc(t.nombre) + '</div><div class="cell-dim">' + esc(t.formato) + ' · ' + fmt.money(t.inscripcion) + ' · ' + esc(t.id) + '</div>' },
+    { id: 'jugadores', label: 'Jugadores', right: true, valor: (t) => t.resultado.jugadores,
+      celda: (t) => t.resultado.jugadores + (t.resultado.pagan !== t.resultado.jugadores ? '<div class="cell-dim">' + t.resultado.pagan + ' pagan</div>' : '') },
+    { id: 'inscripciones', label: 'Inscripciones', right: true, valor: (t) => t.resultado.inscripciones, texto: (t) => fmt.money(t.resultado.inscripciones), celda: (t) => fmt.money(t.resultado.inscripciones) },
+    { id: 'premios', label: 'Premios', right: true, valor: (t) => t.resultado.premiosBruto, texto: (t) => fmt.money(t.resultado.premiosBruto), celda: (t) => (t.resultado.premiosBruto ? fmt.money(t.resultado.premiosBruto) : '—') },
+    { id: 'juez', label: 'Juez', right: true, valor: (t) => t.resultado.juez, texto: (t) => fmt.money(t.resultado.juez), celda: (t) => (t.resultado.juez ? fmt.money(t.resultado.juez) : '—') },
+    { id: 'margen', label: 'Margen', right: true, valor: (t) => t.resultado.bruto.margen, texto: (t) => fmt.money(t.resultado.bruto.margen),
+      celda: (t) => '<strong class="' + signo(t.resultado.bruto.margen) + '">' + fmt.money(t.resultado.bruto.margen) + '</strong><div class="cell-dim">' + Math.round(t.resultado.bruto.pct * 100) + '%</div>' },
+    // Margen de los productos sellados entregados como premio (lo que gana su factura), aparte del margen del torneo.
+    { id: 'margenPremios', label: 'Margen premios', right: true, valor: (t) => t.resultado.bruto.gananciaPremios, texto: (t) => fmt.money(t.resultado.bruto.gananciaPremios),
+      celda: (t) => (t.resultado.bruto.gananciaPremios ? '<span class="' + signo(t.resultado.bruto.gananciaPremios) + '">' + fmt.money(t.resultado.bruto.gananciaPremios) + '</span><div class="cell-dim">' + Math.round(t.resultado.bruto.pctPremios * 100) + '%</div>' : '—') },
+    { id: 'porCobrar', label: 'Por cobrar', right: true, valor: (t) => t.resultado.porCobrar, texto: (t) => fmt.money(t.resultado.porCobrar),
+      celda: (t) => (t.resultado.porCobrar ? '<span class="text-gold">' + fmt.money(t.resultado.porCobrar) + '</span>' : '—') },
+  ];
+  GS.tablaRegistrar('torneos', { filas: () => torneos(), columnas: colsTorneos, alCambiar: () => GS.render() });
+
   GS.views.torneos = {
     title: 'Torneos',
     render(el) {
@@ -277,22 +297,15 @@
         kpi('Inscripciones del mes', fmt.money(suma(delMes, 'inscripciones')), 'con IVA') +
         kpi('Margen del mes', '<span class="' + signo(sumaB(delMes, 'margen')) + '">' + fmt.money(sumaB(delMes, 'margen')) + '</span>', 'torneos · + ' + fmt.money(sumaB(delMes, 'gananciaPremios')) + ' de los premios en sus facturas') +
         kpi('Por cobrar', fmt.money(suma(ts, 'porCobrar')), 'inscripciones pendientes o adeudadas') + '</div>' +
-        '<div class="table-wrap"><table class="data-table"><thead><tr><th></th><th>Fecha</th><th>Torneo</th><th class="right">Jugadores</th><th class="right">Inscripciones</th><th class="right">Premios</th><th class="right">Juez</th><th class="right">Margen</th><th class="right" title="Ganancia de los productos entregados como premio: precio torneo − costo con IVA (queda en sus facturas)">Margen premios</th><th class="right">Por cobrar</th></tr></thead><tbody>' +
-        (ts.length ? ts.map((t) => {
-          const r = t.resultado;
+        // Tabla con el menú ▾ de cada columna (ordenar y filtrar), como las demás tablas.
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th></th>' + GS.tablaEncabezado('torneos', colsTorneos) + '</tr></thead><tbody>' +
+        (ts.length ? (GS.tablaAplicar('torneos', ts, colsTorneos).map((t) => {
           const open = abiertos.has(t.id);
           return '<tr class="fila-compra' + (open ? ' abierta' : '') + '" data-action="verTorneo" data-id="' + esc(t.id) + '"><td><span class="chev">' + (open ? '▾' : '▸') + '</span></td>' +
-            '<td class="nowrap">' + fmt.date(t.fecha) + '</td><td><div class="cell-strong">' + esc(t.nombre) + '</div><div class="cell-dim">' + esc(t.formato) + ' · ' + fmt.money(t.inscripcion) + ' · ' + esc(t.id) + '</div></td>' +
-            '<td class="cell-num right">' + r.jugadores + (r.pagan !== r.jugadores ? '<div class="cell-dim">' + r.pagan + ' pagan</div>' : '') + '</td>' +
-            '<td class="cell-num right">' + fmt.money(r.inscripciones) + '</td><td class="cell-num right">' + (r.premiosBruto ? fmt.money(r.premiosBruto) : '—') + '</td>' +
-            '<td class="cell-num right">' + (r.juez ? fmt.money(r.juez) : '—') + '</td>' +
-            '<td class="cell-num right"><strong class="' + signo(r.bruto.margen) + '">' + fmt.money(r.bruto.margen) + '</strong><div class="cell-dim">' + Math.round(r.bruto.pct * 100) + '%</div></td>' +
-            // Margen de los productos sellados entregados como premio (lo que gana su factura), aparte del margen del torneo.
-            '<td class="cell-num right">' + (r.bruto.gananciaPremios ? '<span class="' + signo(r.bruto.gananciaPremios) + '">' + fmt.money(r.bruto.gananciaPremios) + '</span>' +
-              '<div class="cell-dim">' + Math.round(r.bruto.pctPremios * 100) + '%</div>' : '—') + '</td>' +
-            '<td class="cell-num right">' + (r.porCobrar ? '<span class="text-gold">' + fmt.money(r.porCobrar) + '</span>' : '—') + '</td></tr>' +
+            colsTorneos.map((c) => '<td class="' + (c.right ? 'cell-num right ' : '') + (c.clase || '') + '">' + c.celda(t) + '</td>').join('') + '</tr>' +
             (open ? '<tr class="detalle-row"><td colspan="10">' + detalle(t) + '</td></tr>' : '');
-        }).join('') : '<tr><td colspan="10">' + GS.empty('Sin torneos', 'Sube el archivo .tdf que exporta TOM al terminar el torneo.', 'torneos') + '</td></tr>') +
+        }).join('') || '<tr><td colspan="10" class="muted center" style="padding:14px;">Ningún torneo coincide con los filtros.</td></tr>')
+          : '<tr><td colspan="10">' + GS.empty('Sin torneos', 'Sube el archivo .tdf que exporta TOM al terminar el torneo.', 'torneos') + '</td></tr>') +
         '</tbody></table></div>';
       const input = document.getElementById('tdf-input');
       if (input) input.addEventListener('change', async () => {
