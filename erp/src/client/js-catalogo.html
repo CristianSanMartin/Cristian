@@ -275,6 +275,18 @@
 
   GS.actions.nuevoProducto = () => GS.editarProducto(null);
   GS.actions.editarProducto = (id) => GS.editarProducto(findProd(id));
+  /** Solo el precio de venta (vendedor). Vacío = vuelve al PVP. */
+  GS.actions.precioProducto = (id) => {
+    const p = findProd(id);
+    if (!p) return;
+    GS.formModal({
+      title: 'Precio de venta',
+      fields: () => '<p class="hint" style="margin-top:0;"><strong>' + esc(p.nombreCompleto || p.nombre) + '</strong>' + (p.pvp ? ' · PVP ' + fmt.money(p.pvp) : '') + '</p>' +
+        '<div class="form-field"><label>Precio de venta (con IVA)</label><input name="precioVenta" type="number" min="0" step="1" value="' + esc(p.precioManual ? p.precioVenta : '') + '" placeholder="' + esc(p.pvp || 'Ej: 49990') + '" autofocus>' +
+        '<p class="hint">Déjalo vacío para usar el PVP.</p></div>',
+      onSubmit: (v) => GS.mutate('precioProducto', { id: id, precioVenta: v.precioVenta || 0 }, 'Precio actualizado'),
+    });
+  };
 
   GS.actions.archivarProducto = (id) => {
     const p = findProd(id);

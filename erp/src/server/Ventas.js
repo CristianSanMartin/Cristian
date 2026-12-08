@@ -69,6 +69,7 @@ const Ventas = {
     const venta = Object.assign({
       id: Util.siguienteId(Ventas.prefijo(lineas), 4), fecha: fecha, clienteId: clienteId, canal: canal, evento: evento, medioPago: medioPago,
       boleta: boleta, abono: abono, comision: comision, anulada: false, notas: notas,
+      vendedor: Util.texto(p.vendedor, 'El vendedor', { max: 120 }) || user.email,
     }, sello);
     Db.insert('Ventas', venta);
     Db.insertMany('Ventas_Lineas', lineas.map((l) => Object.assign({ id: Util.siguienteId('VL', 6), ventaId: venta.id }, l, sello)));

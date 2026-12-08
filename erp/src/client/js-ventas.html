@@ -746,7 +746,8 @@
       ? '<h4 class="sub-titulo">Por cobrar</h4>' + deudas.map((v) =>
         '<div class="deuda"><div><strong>' + esc(v.id) + '</strong> · ' + fmt.date(v.fecha) + ' · total ' + fmt.money(v.total) + ' · pagado ' + fmt.money(v.cobrado) +
         ' · <span class="text-gold">debe ' + fmt.money(v.saldo) + '</span></div>' +
-        (GS.puede('operador') ? '<form class="abono-form" data-venta="' + esc(v.id) + '" novalidate>' +
+        // El vendedor cobra deudas desde la Caja ("Buscar deuda"); aquí solo avisa por WhatsApp.
+        (GS.esVendedor() ? '<div class="btn-row">' + wsp(v) + '</div>' : GS.puede('operador') ? '<form class="abono-form" data-venta="' + esc(v.id) + '" novalidate>' +
           '<input type="number" name="monto" min="1" max="' + v.saldo + '" step="1" value="' + v.saldo + '" aria-label="Monto">' +
           '<input type="date" name="fecha" value="' + esc(data().hoy) + '" aria-label="Fecha">' +
           '<select name="medioPago" aria-label="Medio de pago">' + GS.options(Object.keys(medios).map((k) => ({ value: k, label: medios[k] })), 'transferencia') + '</select>' +
@@ -793,7 +794,7 @@
       const deudores = data().clientes.filter((c) => c.deuda > 0);
       document.getElementById('cl-resumen').innerHTML = deudores.length
         ? '<div class="notice">' + GS.icon('money') + ' <strong>' + deudores.length + (deudores.length === 1 ? ' cliente debe' : ' clientes deben') + ' ' + fmt.money(deudores.reduce((t, c) => t + c.deuda, 0)) + '</strong>: ' +
-          deudores.map((c) => esc(c.nombre) + ' (' + fmt.money(c.deuda) + ')').join(', ') + '. <a href="#" data-action="irCuentasPorCobrar">Ver cuentas por cobrar →</a></div>'
+          deudores.map((c) => esc(c.nombre) + ' (' + fmt.money(c.deuda) + ')').join(', ') + '.' + (GS.esVendedor() ? ' Se cobran en la Caja con "Buscar deuda".' : ' <a href="#" data-action="irCuentasPorCobrar">Ver cuentas por cobrar →</a>') + '</div>'
         : '';
     },
   };

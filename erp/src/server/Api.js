@@ -29,6 +29,7 @@ function rutas_() {
     archivarProveedor: { rol: 'operador', write: true, fn: Proveedores.cambiarActivo },
 
     guardarProducto: { rol: 'operador', write: true, fn: Productos.guardar },
+    precioProducto: { rol: 'operador', vendedor: true, write: true, fn: Productos.cambiarPrecio },
     archivarProducto: { rol: 'operador', write: true, fn: Productos.cambiarActivo },
     eliminarProducto: { rol: 'admin', write: true, fn: Productos.eliminar },
 
@@ -55,8 +56,8 @@ function rutas_() {
     registrarPagoCompra: { rol: 'operador', write: true, fn: Compras.registrarPago },
     anularPagoCompra: { rol: 'admin', write: true, fn: Compras.anularPago },
     reenlazarPagoCompra: { rol: 'admin', write: true, fn: Compras.reenlazarPago },
-    abrirCaja: { rol: 'operador', write: true, fn: Cajas.abrir },
-    guardarTicket: { rol: 'operador', write: true, fn: Cajas.guardarTicket },
+    abrirCaja: { rol: 'operador', vendedor: true, write: true, fn: Cajas.abrir },
+    guardarTicket: { rol: 'operador', vendedor: true, write: true, fn: Cajas.guardarTicket },
     anularTicket: { rol: 'operador', write: true, fn: Cajas.anularTicket },
     volverTicket: { rol: 'admin', write: true, fn: Cajas.volverTicket },
     cerrarCaja: { rol: 'admin', write: true, fn: Cajas.cerrar },
@@ -68,22 +69,22 @@ function rutas_() {
     guardarFeriado: { rol: 'admin', write: true, fn: Cajas.guardarFeriado },
     quitarFeriado: { rol: 'admin', write: true, fn: Cajas.quitarFeriado },
     registrarSalida: { rol: 'operador', write: true, fn: Salidas.registrar },
-    crearTorneo: { rol: 'operador', write: true, fn: Torneos.crear },
-    editarTorneo: { rol: 'operador', write: true, fn: Torneos.editar },
-    tdfTorneo: { rol: 'operador', write: true, fn: Torneos.subirTdf },
-    storyTorneo: { rol: 'operador', write: true, fn: Torneos.guardarStory },
-    agregarPokemon: { rol: 'operador', write: true, fn: Pokemon.agregar },
-    imagenPokemon: { rol: 'operador', write: true, fn: Pokemon.imagen },
+    crearTorneo: { rol: 'operador', vendedor: true, write: true, fn: Torneos.crear },
+    editarTorneo: { rol: 'operador', vendedor: true, write: true, fn: Torneos.editar },
+    tdfTorneo: { rol: 'operador', vendedor: true, write: true, fn: Torneos.subirTdf },
+    storyTorneo: { rol: 'operador', vendedor: true, write: true, fn: Torneos.guardarStory },
+    agregarPokemon: { rol: 'operador', vendedor: true, write: true, fn: Pokemon.agregar },
+    imagenPokemon: { rol: 'operador', vendedor: true, write: true, fn: Pokemon.imagen },
     eliminarPokemon: { rol: 'operador', write: true, fn: Pokemon.eliminar },
-    renombrarPokemon: { rol: 'operador', write: true, fn: Pokemon.renombrar },
-    imagenesPokemon: { rol: 'operador', fn: Pokemon.verImagenes },
-    agregarFondo: { rol: 'operador', write: true, fn: Fondos.agregar },
+    renombrarPokemon: { rol: 'operador', vendedor: true, write: true, fn: Pokemon.renombrar },
+    imagenesPokemon: { rol: 'operador', vendedor: true, fn: Pokemon.verImagenes },
+    agregarFondo: { rol: 'operador', vendedor: true, write: true, fn: Fondos.agregar },
     eliminarFondo: { rol: 'operador', write: true, fn: Fondos.eliminar },
-    editarFondo: { rol: 'operador', write: true, fn: Fondos.editar },
-    imagenFondo: { rol: 'operador', fn: Fondos.verImagen },
+    editarFondo: { rol: 'operador', vendedor: true, write: true, fn: Fondos.editar },
+    imagenFondo: { rol: 'operador', vendedor: true, fn: Fondos.verImagen },
     eliminarTorneo: { rol: 'admin', write: true, fn: Torneos.eliminar },
-    vincularJugador: { rol: 'operador', write: true, fn: Torneos.vincularJugador },
-    cobroJugador: { rol: 'operador', write: true, fn: Torneos.cambiarCobro },
+    vincularJugador: { rol: 'operador', vendedor: true, write: true, fn: Torneos.vincularJugador },
+    cobroJugador: { rol: 'operador', vendedor: true, write: true, fn: Torneos.cambiarCobro },
     juezTorneo: { rol: 'operador', write: true, fn: Torneos.guardarJuez },
     premiosTorneo: { rol: 'operador', write: true, fn: Torneos.agregarPremios },
     sobresTorneo: { rol: 'operador', write: true, fn: Torneos.guardarSobres },
@@ -91,13 +92,13 @@ function rutas_() {
     precioPremio: { rol: 'operador', write: true, fn: Torneos.precioPremio },
     quitarPremio: { rol: 'operador', write: true, fn: Torneos.quitarPremio },
     editarPremio: { rol: 'operador', write: true, fn: Torneos.editarPremio },
-    unirTickets: { rol: 'operador', write: true, fn: Cajas.unirTickets },
+    unirTickets: { rol: 'operador', vendedor: true, write: true, fn: Cajas.unirTickets },
     anularSalida: { rol: 'admin', write: true, fn: Salidas.anular },
     editarVenta: { rol: 'admin', write: true, fn: Ventas.editar },
     reclasificarVenta: { rol: 'admin', write: true, fn: Ventas.reclasificar },
     guardarMovimiento: { rol: 'operador', write: true, fn: Finanzas.guardar },
     abonarPrestamo: { rol: 'operador', write: true, fn: Finanzas.abonarPrestamo },
-    crearCompraCliente: { rol: 'operador', write: true, fn: ComprasClientes.crear },
+    crearCompraCliente: { rol: 'operador', vendedor: true, write: true, fn: ComprasClientes.crear },
     abonarCompraCliente: { rol: 'operador', write: true, fn: ComprasClientes.abonar },
     anularMovimiento: { rol: 'admin', write: true, fn: Finanzas.anular },
     movimientoACobroVenta: { rol: 'admin', write: true, fn: Finanzas.aCobroVenta },
@@ -115,7 +116,7 @@ function rutas_() {
     anularVenta: { rol: 'admin', write: true, fn: Ventas.anular },
     liberarNumeroVenta: { rol: 'admin', write: true, fn: Ventas.liberarNumero },
     eliminarVenta: { rol: 'admin', write: true, fn: Ventas.eliminar },
-    guardarCliente: { rol: 'operador', write: true, fn: Clientes.guardar },
+    guardarCliente: { rol: 'operador', vendedor: true, write: true, fn: Clientes.guardar },
     eliminarCliente: { rol: 'admin', write: true, fn: Clientes.eliminar },
 
     respaldos: { rol: 'admin', fn: () => Respaldos.estado() },
@@ -133,7 +134,7 @@ function api(accion, datos) {
     if (!ruta) throw new AppError('Acción desconocida: ' + accion);
     Db.reset();
     const user = Auth.current();
-    Auth.require(user, ruta.rol);
+    if (!(user.rol === 'vendedor' && ruta.vendedor)) Auth.require(user, ruta.rol);
     const payload = datos && typeof datos === 'object' ? datos : {};
 
     const t0 = Date.now();
@@ -340,7 +341,28 @@ const Snapshot = {
       ventas: ventas.ventas,
       clientes: clis,
       usuarios: Auth.puede(user, 'admin') ? Db.all('Usuarios') : [],
+    }, user);
+  },
+
+  /**
+   * Foto de datos de un vendedor: sin finanzas, compras, créditos ni costos o márgenes (no viajan al navegador).
+   * Ve lo que necesita para vender: caja, productos con stock y precio, torneos, clientes y sus deudas.
+   */
+  paraVendedor(foto) {
+    ['movimientos', 'creditos', 'comprasClientes', 'pagosFacturas', 'compras', 'preventas', 'tomas', 'salidas'].forEach((k) => { foto[k] = []; });
+    const COSTO = ['costo', 'costoNeto', 'valorUnitario', 'valorInventario', 'ganancia', 'gananciaUnidad', 'gananciaProyectada', 'gananciaAcumulada', 'credito', 'debito', 'pagoSii', 'ventaNeta', 'despachoUnidad', 'margen', 'proveedor', 'factura'];
+    const limpiar = (o) => { COSTO.forEach((k) => { if (k in o) delete o[k]; }); return o; };
+    foto.lotes.forEach((l) => { limpiar(l); delete l.unidadesVendidas; });
+    foto.ventas.forEach((v) => { (v.lineas || []).forEach(limpiar); delete v.comision; delete v.ganancia; });
+    foto.torneos.forEach((t) => {
+      (t.premios || []).forEach((x) => { delete x.costo; });
+      const r = t.resultado || {};
+      t.resultado = { jugadores: r.jugadores, pagan: r.pagan, inscripciones: r.inscripciones, porCobrar: r.porCobrar };
     });
+    (foto.productos || []).forEach((p) => { ['ultimoCosto', 'costoPromedio', 'margen'].forEach((k) => { delete p[k]; }); });
+    (foto.cajas || []).forEach((c) => { ['comisionTuu', 'depositoTuu', 'saldoCierre', 'saldoReal', 'efectivoReal', 'notasCierre'].forEach((k) => { delete c[k]; }); });
+    foto.tuu = { esperados: [], cuotas: [], abonos: [], feriados: foto.tuu.feriados };
+    return foto;
   },
 
   /**
@@ -351,7 +373,8 @@ const Snapshot = {
    * - los montos con decimales (1 o más: costos con despacho prorrateado, ganancias…) se redondean a
    *   2 decimales; las tasas y porcentajes (menores que 1, como la comisión 0,0077) y los catálogos no se tocan.
    */
-  compactar(foto) {
+  compactar(foto, user) {
+    if (user && user.rol === 'vendedor') Snapshot.paraVendedor(foto);
     const CON_AUDITORIA = { cajas: true, usuarios: true, tomas: true, torneos: true };
     const AUDITORIA = { creadoEn: true, creadoPor: true, actualizadoEn: true, actualizadoPor: true };
     foto.compras.forEach((c) => { delete c.lineas; });

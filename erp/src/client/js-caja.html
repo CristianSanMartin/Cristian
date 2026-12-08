@@ -91,13 +91,15 @@
         (atrasadas.length ? '<div class="notice warn">Hay ' + (atrasadas.length === 1 ? 'una caja sin cerrar' : atrasadas.length + ' cajas sin cerrar') + ': ' +
           atrasadas.map((x) => '<a href="#" data-action="verCaja" data-id="' + esc(x.id) + '">' + fmt.date(x.fecha) + ' (' + vivos(x).length + ' tickets)</a>').join(', ') +
           '. Sus productos siguen reservados hasta que se cierre.</div>' : '') +
-        '<div class="tabs">' + ['caja', 'tuu', 'cierres', 'informe'].map((k) => '<button class="tab' + (GS.filters('caja', DEF).tab === k ? ' active' : '') + '" data-action="tab" data-id="caja.' + k + '">' + (k === 'caja' ? 'Caja' : k === 'cierres' ? 'Cierres' : k === 'informe' ? 'Informe' : 'Abonos TUU' + (porCobrarTuu() ? ' <span class="pill soon">' + fmt.money(porCobrarTuu()) + '</span>' : '')) + '</button>').join('') + '</div>' +
+        // El vendedor solo ve la caja (abonos TUU, cierres e informe son de administración).
+        '<div class="tabs">' + (GS.esVendedor() ? ['caja'] : ['caja', 'tuu', 'cierres', 'informe']).map((k) => '<button class="tab' + (GS.filters('caja', DEF).tab === k ? ' active' : '') + '" data-action="tab" data-id="caja.' + k + '">' + (k === 'caja' ? 'Caja' : k === 'cierres' ? 'Cierres' : k === 'informe' ? 'Informe' : 'Abonos TUU' + (porCobrarTuu() ? ' <span class="pill soon">' + fmt.money(porCobrarTuu()) + '</span>' : '')) + '</button>').join('') + '</div>' +
         '<div id="caja-cuerpo"></div>';
       this.update();
     },
     update() {
       const el = document.getElementById('caja-cuerpo');
       if (!el) return;
+      if (GS.esVendedor() && GS.filters('caja', DEF).tab !== 'caja') GS.filters('caja', DEF).tab = 'caja';
       if (GS.filters('caja', DEF).tab === 'tuu') return vistaTuu(el);
       if (GS.filters('caja', DEF).tab === 'cierres') return vistaCierres(el);
       if (GS.filters('caja', DEF).tab === 'informe') return vistaInforme(el);
@@ -115,7 +117,7 @@
         kpi('Ventas', fmt.money(r.ventas), r.nVentas + (r.nVentas === 1 ? ' ticket' : ' tickets')) +
         // La comisión TUU va bajo los medios de pago (lo cobrado con TUU ya aparece ahí).
         kpi('Por medio de pago', Object.keys(medios).filter((m) => r.medios[m]).map((m) => '<div style="font-size:13px;">' + esc(medios[m]) + ' <strong>' + fmt.money(r.medios[m]) + '</strong></div>').join('') || '—',
-          r.tuu || c.tuuTotal ? (abierta ? 'comisión TUU estimada ' + fmt.money(comisionEstimada(c)) : 'comisión TUU ' + fmt.money(c.comisionTuu) + (c.depositoTuu ? ' · depósito ' + fmt.money(c.depositoTuu) : '') + cuotasPorLlegar(c)) : '') +
+          (r.tuu || c.tuuTotal) && !GS.esVendedor() ? (abierta ? 'comisión TUU estimada ' + fmt.money(comisionEstimada(c)) : 'comisión TUU ' + fmt.money(c.comisionTuu) + (c.depositoTuu ? ' · depósito ' + fmt.money(c.depositoTuu) : '') + cuotasPorLlegar(c)) : '') +
         kpi('Compras y gastos', fmt.money(r.salidas), r.nSalidas + (r.nSalidas === 1 ? ' salida' : ' salidas')) +
         // Efectivo real del día: lo cobrado en efectivo − compras y gastos pagados en efectivo (lo que debería haber en la caja).
         (() => { const ef = efectivoDia(c); const entra = ef + salidasEfectivo(c); return kpi('Efectivo del día', '<span class="' + (ef < 0 ? 'text-danger' : '') + '">' + fmt.money(ef) + '</span>',
@@ -140,7 +142,7 @@
           '<td class="cell-dim">' + esc(pagosTexto(t)) + '</td>' +
           '<td class="cell-num right"><strong>' + (t.tipo === 'egreso' ? '−' : '') + fmt.money(t.total) + '</strong></td>' +
           '<td class="cell-dim">' + esc(String(t.creadoPor || '').split('@')[0]) + '</td>' +
-          '<td><div class="row-actions">' + (abierta && op && t.estado === 'abierto' ? GS.iconBtn('editarTicket', t.id, 'edit', 'Editar') + GS.iconBtn('anularTicket', t.id, 'trash', 'Anular', 'danger') : '') +
+          '<td><div class="row-actions">' + (abierta && op && t.estado === 'abierto' ? GS.iconBtn('editarTicket', t.id, 'edit', 'Editar') + (GS.esVendedor() ? '' : GS.iconBtn('anularTicket', t.id, 'trash', 'Anular', 'danger')) : '') +
             // Caja reabierta: un ticket ya pasado a Ventas/Finanzas se puede volver a abrir para editarlo o anularlo.
             (abierta && admin && t.estado === 'pasado' ? '<button class="btn small ghost" data-action="volverTicket" data-id="' + esc(t.id) + '" title="Deshacer su paso a Ventas/Finanzas para editarlo o anularlo">Volver a abrir</button>' : '') + '</div></td></tr>').join('')
             : '<tr><td colspan="8" class="muted center" style="padding:14px;">Ningún ticket coincide con los filtros.</td></tr>')
@@ -436,7 +438,7 @@
           const enCuotas = tuu.filter((x) => x.cuotas > 1);
           if (enCuotas.length) form.querySelector('[data-tk-cuadre]').innerHTML += '<br><span class="text-gold">En cuotas: ' + enCuotas.map((x) => x.cuotas + ' × ' + fmt.money(Math.floor(x.monto / x.cuotas))).join(' + ') +
             '. TUU abona una cuota por mes; queda "por cobrar a TUU" (no es deuda del cliente).</span>';
-          if (tuu.length) {
+          if (tuu.length && !GS.esVendedor()) {
             const cobrado = tuu.reduce((t, x) => t + x.monto, 0);
             const com = tuu.reduce((t, x) => t + GS.comisionPago(d.catalogos.comisiones[x.medio], x.monto), 0);
             form.querySelector('[data-tk-cuadre]').innerHTML += '<br>Comisión TUU estimada: <strong>' + fmt.money(com) + '</strong> <span class="cell-dim">(0,77% + $65 + IVA sobre ' + fmt.money(cobrado) + ')</span> · TUU deposita <strong>' + fmt.money(cobrado - com) + '</strong>';

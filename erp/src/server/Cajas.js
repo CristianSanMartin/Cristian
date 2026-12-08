@@ -369,6 +369,7 @@ const Cajas = {
           const principal = pagados[0] || (d.medios.cuotas ? 'credito' : 'efectivo');
           const v = Ventas.crear({
             fecha: caja.fecha, cliente: t.cliente, canal: t.canal, evento: t.evento, medioPago: principal, notas: 'Ticket ' + t.id + (t.notas ? ' · ' + t.notas : ''),
+            vendedor: t.creadoPor || '',   // quien registró el ticket
             lineas: d.lineas.map((l) => (l.productoId ? { productoId: l.productoId, cantidad: l.cantidad, precio: l.precio } : { categoria: l.categoria, descripcion: l.descripcion, monto: l.monto, cantidad: l.cantidad || 1, juego: l.juego })),
           }, user);
           // Lo pagado con el medio principal es el abono; los otros medios quedan como abonos del mismo día.

@@ -524,6 +524,9 @@
         : '<span class="' + signo(r.gananciaAcumulada) + '">' + fmt.money(r.gananciaAcumulada) + '</span><div class="cell-dim">obtenida</div>' },
   ];
 
+  // El vendedor no ve costos ni ganancias.
+  const colsInvVis = () => (GS.esVendedor() ? colsInv.filter((c) => c.id !== 'costo' && c.id !== 'ganT') : colsInv);
+
   const buscadasInv = () => buscar(pools(), GS.filters('inventario', DEF_I).q, (r) => r.ref.producto + ' ' + r.productoId);
   GS.tablaRegistrar('inventario', { filas: buscadasInv, columnas: colsInv, alCambiar: () => GS.views.inventario.update() });
 
@@ -569,8 +572,9 @@
       const f = GS.filters('inventario', DEF_I);
       const abierta = (d.tomas || []).some((t) => t.estado === 'abierta');
       const tab = (id, label) => '<button class="tab' + (f.tab === id ? ' active' : '') + '" data-action="tab" data-id="inventario.' + id + '">' + label + '</button>';
-      const tabs = '<div class="tabs">' + tab('stock', 'Stock') + tab('productos', 'Productos') +
-        tab('toma', 'Toma de inventario' + (abierta ? ' <span class="pill soon">en curso</span>' : '')) + '</div>';
+      if (GS.esVendedor()) f.tab = 'stock';
+      const tabs = '<div class="tabs">' + tab('stock', 'Stock') + (GS.esVendedor() ? '' : tab('productos', 'Productos') +
+        tab('toma', 'Toma de inventario' + (abierta ? ' <span class="pill soon">en curso</span>' : ''))) + '</div>';
       if (f.tab === 'productos' || f.tab === 'toma') {
         el.innerHTML = '<div class="page-head"><div><h1>Inventario</h1><p>' + (f.tab === 'productos'
           ? 'Todos los productos: corrige sus datos, agrega fotos y une los duplicados.'
@@ -582,8 +586,8 @@
       }
       el.innerHTML =
         '<div class="page-head"><div><h1>Inventario</h1><p>El stock de cada producto, venga de la compra que venga. Despliega un producto para ver sus unidades una por una y marca las que vas a vender.</p></div>' +
-        '<div class="btn-row">' + (GS.puede('operador') ? '<button class="btn secondary" data-action="agregarMontoVenta" title="Singles, torneo, bazar…: ventas que no descuentan unidades del inventario">' + GS.icon('plus', 2.4) + 'Venta por monto</button>' : '') +
-        '<button class="btn ghost" data-action="exportarInventario">' + GS.icon('download') + 'Exportar</button></div></div>' +
+        '<div class="btn-row">' + (GS.esVendedor() ? '' : (GS.puede('operador') ? '<button class="btn secondary" data-action="agregarMontoVenta" title="Singles, torneo, bazar…: ventas que no descuentan unidades del inventario">' + GS.icon('plus', 2.4) + 'Venta por monto</button>' : '') +
+        '<button class="btn ghost" data-action="exportarInventario">' + GS.icon('download') + 'Exportar</button>') + '</div></div>' +
         // El buscador va en la misma fila de las pestañas (a la derecha), sin ocupar una fila propia.
         tabs.replace(/<\/div>$/, '<div class="search-box tabs-buscar">' + GS.icon('search') + '<input type="text" data-filter="inventario.q" value="' + esc(f.q) + '" placeholder="Buscar producto..." aria-label="Buscar producto"></div></div>') +
         '<div id="inv-resumen"></div>' +
@@ -597,7 +601,8 @@
         '<div id="inv-salidas-bloque" hidden><h3 class="sub-titulo" style="margin-top:22px;">Salidas sin venta <span class="muted" id="inv-salidas-n"></span></h3>' +
         '<div class="table-wrap"><table class="data-table compacta"><thead><tr><th>Fecha</th><th>Motivo</th><th>Producto</th><th class="right">Unidades</th><th class="right">Costo c/IVA</th><th>Detalle</th><th></th></tr></thead><tbody id="inv-salidas"></tbody></table></div>' +
         '<p class="table-note">El uso interno cuenta como GOPM en el resumen de Finanzas, al costo con IVA (lo pagado por esas unidades deja de contar como compra de mercadería).</p></div>' +
-        '<p class="table-note">Para vender: escribe la cantidad en la fila y presiona "+ Venta", o despliega el producto y marca unidades. Costo c/IVA = (precio unidad neto + despacho prorrateado) + IVA, para compararlo con el precio de venta (si el producto llegó en varias compras, el promedio de lo disponible). Ganancia = precio de venta sin IVA − costo neto (el IVA de la compra se recupera como crédito fiscal). El precio de venta es el del producto (el propio o el sugerido).</p>';
+        (GS.esVendedor() ? '<p class="table-note">Para vender, registra la venta en la Caja del día ("+ Producto sellado"). Con el lápiz cambias el precio de venta.</p>' :
+        '<p class="table-note">Para vender: escribe la cantidad en la fila y presiona "+ Venta", o despliega el producto y marca unidades. Costo c/IVA = (precio unidad neto + despacho prorrateado) + IVA, para compararlo con el precio de venta (si el producto llegó en varias compras, el promedio de lo disponible). Ganancia = precio de venta sin IVA − costo neto (el IVA de la compra se recupera como crédito fiscal). El precio de venta es el del producto (el propio o el sugerido).</p>');
       GS.montarVenta(document.getElementById('inv-venta'));
       this.update();
     },
@@ -609,14 +614,16 @@
       const conDisp = rows.filter((r) => r.disponible > 0 || r.transito > 0);
       const agotados = rows.filter((r) => !r.disponible && !r.transito);
       const op = GS.puede('operador');
-      const n = colsInv.length + 2;
-      document.getElementById('inv-thead').innerHTML = '<th></th>' + GS.tablaEncabezado('inventario', colsInv) + '<th></th>';
+      const vend = GS.esVendedor();
+      const cols = colsInvVis();
+      const n = cols.length + 2;
+      document.getElementById('inv-thead').innerHTML = '<th></th>' + GS.tablaEncabezado('inventario', cols) + '<th></th>';
       const fila = (r) => {
-        const open = abiertosInv.has(r.productoId);
-        const vendible = op && r.disponible > 0;
+        const open = !vend && abiertosInv.has(r.productoId);   // el detalle por unidad trae costos
+        const vendible = op && !vend && r.disponible > 0;
         return '<tr class="fila-compra' + (open ? ' abierta' : '') + (r.disponible ? '' : ' row-muted') + '" data-action="verInventario" data-id="' + esc(r.productoId) + '" data-producto="' + esc(r.productoId) + '">' +
-          '<td><span class="chev">' + (open ? '▾' : '▸') + '</span></td>' +
-          colsInv.map((c) => '<td class="' + (c.right ? 'cell-num right ' : '') + (c.clase || '') + '">' + c.celda(r) + '</td>').join('') +
+          '<td>' + (vend ? '' : '<span class="chev">' + (open ? '▾' : '▸') + '</span>') + '</td>' +
+          cols.map((c) => '<td class="' + (c.right ? 'cell-num right ' : '') + (c.clase || '') + '">' + c.celda(r) + '</td>').join('') +
           // Acciones en dos líneas fijas: vender arriba (cantidad + Venta) y lo demás abajo (Salida, editar).
           '<td><div class="inv-acciones">' + (vendible
             ? '<div class="row-actions"><input class="qty-input cant-venta" type="number" min="1" max="' + r.disponible + '" step="1" placeholder="Cant." data-cant-prod="' + esc(r.productoId) + '" aria-label="Cantidad a vender">' +
@@ -624,7 +631,7 @@
           '<div class="row-actions">' + (vendible
             ? '<button class="btn small ghost" data-action="registrarSalida" data-id="' + esc(r.productoId) + '" title="Sacar del stock sin venta: uso interno de la tienda, premio, caja abierta o pérdida">Salida</button>'
             : '') +
-          (op ? GS.iconBtn('editarProducto', r.productoId, 'edit', 'Editar nombre, foto o precio') : '') + '</div></div></td></tr>' +
+          (vend ? GS.iconBtn('precioProducto', r.productoId, 'edit', 'Cambiar el precio de venta') : op ? GS.iconBtn('editarProducto', r.productoId, 'edit', 'Editar nombre, foto o precio') : '') + '</div></div></td></tr>' +
           (open ? '<tr class="detalle-row"><td colspan="' + n + '">' + detalleProducto(r) + '</td></tr>' : '');
       };
       document.getElementById('inv-tbody').innerHTML = conDisp.length ? conDisp.map(fila).join('') : '<tr><td colspan="' + n + '">' + (rows.length
@@ -632,7 +639,7 @@
         : GS.empty('No hay stock disponible', 'Los productos entran al registrar su factura de compra desde Preventas.', 'inventario')) + '</td></tr>';
       document.getElementById('inv-agotados-bloque').hidden = !agotados.length;
       document.getElementById('inv-agotados-n').textContent = '(' + agotados.length + ')';
-      document.getElementById('inv-thead-ago').innerHTML = '<th></th>' + GS.tablaEncabezado('inventario', colsInv) + '<th></th>';
+      document.getElementById('inv-thead-ago').innerHTML = '<th></th>' + GS.tablaEncabezado('inventario', cols) + '<th></th>';
       document.getElementById('inv-tbody-ago').innerHTML = agotados.map(fila).join('');
       document.querySelectorAll('#inv-tbody .detalle-compra, #inv-tbody-ago .detalle-compra').forEach((d) => { d.style.width = Math.max(320, d.closest('.table-wrap').clientWidth - 36) + 'px'; });
       barraStock();
@@ -648,9 +655,9 @@
       const conStock = rows.filter((r) => r.disponible > 0).length;
       document.getElementById('inv-resumen').innerHTML = '<div class="kpi-grid">' +
         kpi('Unidades disponibles', fmt.num(sum('disponible')), conStock + (conStock === 1 ? ' producto' : ' productos') + (sum('transito') ? ' · + ' + fmt.num(sum('transito')) + ' en tránsito' : '')) +
-        kpi('Valor a costo', fmt.money(sum('valorInventario')), fmt.money(sum('creditoDisp')) + ' de crédito fiscal') +
+        (vend ? '' : kpi('Valor a costo', fmt.money(sum('valorInventario')), fmt.money(sum('creditoDisp')) + ' de crédito fiscal')) +
         kpi('Venta proyectada', fmt.money(sum('ventaProyectada')), 'Vendiendo todo al precio de venta') +
-        kpi('Ganancia proyectada', '<span class="text-success">' + fmt.money(sum('gananciaProyectada')) + '</span>', 'Real neta') + '</div>';
+        (vend ? '' : kpi('Ganancia proyectada', '<span class="text-success">' + fmt.money(sum('gananciaProyectada')) + '</span>', 'Real neta')) + '</div>';
     },
   };
 

@@ -117,8 +117,18 @@
 
   /* ---------- permisos ---------- */
 
-  const ROLES = { lectura: 1, operador: 2, admin: 3 };
-  GS.puede = (rol) => (ROLES[GS.state.data.user.rol] || 0) >= ROLES[rol];
+  const ROLES = { lectura: 1, vendedor: 1.5, operador: 2, admin: 3 };
+  /** Vendedor: en pantalla actúa como operador (vender, editar tickets, torneos…); lo que no le corresponde se oculta con GS.esVendedor(). */
+  GS.esVendedor = () => GS.state.data.user.rol === 'vendedor';
+  GS.puede = (rol) => (GS.esVendedor() && rol === 'operador') || (ROLES[GS.state.data.user.rol] || 0) >= ROLES[rol];
+  /** Secciones que ve un vendedor (la primera es su inicio). */
+  const VISTAS_VENDEDOR = ['caja', 'inventario', 'torneos', 'clientes'];
+  GS.vistaPermitida = (id) => {
+    const v = GS.views[id];
+    if (!v) return false;
+    if (GS.esVendedor()) return VISTAS_VENDEDOR.includes(id) || VISTAS_VENDEDOR.includes(v.parent);
+    return !v.rol || GS.puede(v.rol);
+  };
 
   /* ---------- catálogos de UI ---------- */
 
@@ -378,8 +388,10 @@
   function renderNav() {
     let html = '';
     let open = false;
-    NAV.forEach((n) => {
-      if (n.rol && !GS.puede(n.rol)) return;
+    // Sin grupos vacíos (el vendedor ve solo algunas secciones).
+    const visibles = NAV.filter((n) => n.group ? !(n.rol && !GS.puede(n.rol)) : (!(n.rol && !GS.puede(n.rol)) && (!GS.esVendedor() || VISTAS_VENDEDOR.includes(n.id))))
+      .filter((n, i, arr) => !n.group || (arr[i + 1] && !arr[i + 1].group));
+    visibles.forEach((n) => {
       if (n.group) {
         if (open) html += '</ul>';
         html += '<div class="nav-group-label">' + n.group + '</div><ul class="nav">';
@@ -411,12 +423,12 @@
     const u = data.user;
     document.getElementById('user-avatar').textContent = (u.nombre || u.email).slice(0, 2).toUpperCase();
     document.getElementById('user-name').textContent = u.nombre || u.email;
-    document.getElementById('user-role').textContent = { admin: 'Administrador', operador: 'Operador', lectura: 'Solo lectura' }[u.rol] || u.rol;
+    document.getElementById('user-role').textContent = { admin: 'Administrador', operador: 'Operador', vendedor: 'Vendedor', lectura: 'Solo lectura' }[u.rol] || u.rol;
     document.getElementById('footer-user').textContent = u.email;
     document.getElementById('footer-version').textContent = data.app.version;
 
     let view = GS.views[GS.state.view];
-    if (!view || (view.rol && !GS.puede(view.rol))) { GS.state.view = 'dashboard'; view = GS.views.dashboard; }
+    if (!view || !GS.vistaPermitida(GS.state.view)) { GS.state.view = GS.esVendedor() ? VISTAS_VENDEDOR[0] : 'dashboard'; view = GS.views[GS.state.view]; }
     renderNav();
     document.getElementById('topbar-title').textContent = view.title;
     view.render(document.getElementById('view'), data, GS.state.param);

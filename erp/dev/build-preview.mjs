@@ -34,6 +34,7 @@ const preview = `
   var USERS = {
     'admin@gsprime.cl': 'Administrador',
     'socio@gsprime.cl': 'Operador',
+    'vendedor@gsprime.cl': 'Vendedor',
     'contador@gsprime.cl': 'Solo lectura'
   };
   var params = new URLSearchParams(location.search);
@@ -45,7 +46,7 @@ const preview = `
   };
   var user = params.get('user') || store.get(KEY + '_user') || 'admin@gsprime.cl';
   var ESQUEMA = ${js(esquemaHash)};
-  var ROLES = { 'admin@gsprime.cl': 'admin', 'socio@gsprime.cl': 'operador', 'contador@gsprime.cl': 'lectura' };
+  var ROLES = { 'admin@gsprime.cl': 'admin', 'socio@gsprime.cl': 'operador', 'vendedor@gsprime.cl': 'vendedor', 'contador@gsprime.cl': 'lectura' };
   // Datos reales incluidos al generar la demo (DEMO_DATOS), o null para usar los de ejemplo.
   var BASE = ${js(DATOS)};
   /** Exportación del ERP → estado del simulador. Los usuarios se cambian por los de la demo. */
@@ -96,6 +97,7 @@ const preview = `
     var call = function (a, p) { var r = server.api(a, p); if (!r.ok) throw new Error(a + ': ' + r.error); return r.result; };
     call('guardarUsuario', { email: 'admin@gsprime.cl', nombre: 'Cristian', rol: 'admin' });
     call('guardarUsuario', { email: 'socio@gsprime.cl', nombre: 'Socio', rol: 'operador' });
+    call('guardarUsuario', { email: 'vendedor@gsprime.cl', nombre: 'Vendedor', rol: 'vendedor' });
     call('guardarUsuario', { email: 'contador@gsprime.cl', nombre: 'Contador', rol: 'lectura' });
     var asmodee = server.api('bootstrap', {}).data.proveedores[0];
     var prod = function (nombre, idioma, tipo, pvp, extra) {

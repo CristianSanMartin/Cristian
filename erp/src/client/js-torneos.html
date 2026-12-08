@@ -267,6 +267,9 @@
       celda: (t) => (t.resultado.porCobrar ? '<span class="text-gold">' + fmt.money(t.resultado.porCobrar) + '</span>' : '—') },
   ];
   GS.tablaRegistrar('torneos', { filas: () => torneos(), columnas: colsTorneos, alCambiar: () => GS.render() });
+  // El vendedor no ve premios, juez ni márgenes.
+  const SOLO_ADMIN_T = ['premios', 'juez', 'margen', 'margenPremios'];
+  const colsTorneosVis = () => (GS.esVendedor() ? colsTorneos.filter((c) => SOLO_ADMIN_T.indexOf(c.id) === -1) : colsTorneos);
 
   GS.views.torneos = {
     title: 'Torneos',
@@ -276,7 +279,14 @@
       const mes = data().hoy.slice(0, 7);
       const delMes = ts.filter((t) => t.fecha.slice(0, 7) === mes);
       const suma = (arr, k) => arr.reduce((s, t) => s + t.resultado[k], 0);
-      const sumaB = (arr, k) => arr.reduce((s, t) => s + t.resultado.bruto[k], 0);
+      const sumaB = (arr, k) => arr.reduce((s, t) => s + (t.resultado.bruto ? t.resultado.bruto[k] : 0), 0);
+      const vend = GS.esVendedor();
+      const cols = colsTorneosVis();
+      // Totales al pie, columna por columna (fecha + torneo comparten la celda del total).
+      const pie = { jugadores: (fs) => fmt.num(suma(fs, 'jugadores')), inscripciones: (fs) => fmt.money(suma(fs, 'inscripciones')),
+        premios: (fs) => fmt.money(suma(fs, 'premiosBruto')), juez: (fs) => fmt.money(suma(fs, 'juez')),
+        margen: (fs) => '<strong class="' + signo(sumaB(fs, 'margen')) + '">' + fmt.money(sumaB(fs, 'margen')) + '</strong>',
+        margenPremios: (fs) => fmt.money(sumaB(fs, 'gananciaPremios')), porCobrar: (fs) => fmt.money(suma(fs, 'porCobrar')) };
       const f = GS.filters('torneos', { tab: 'lista', mes: '' });
       // Filtro por mes (todos por defecto) y totales de lo que se ve en la tabla.
       const MESES_T = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -300,24 +310,21 @@
         '<div class="kpi-grid">' +
         kpi('Torneos del mes', delMes.length, fmt.num(suma(delMes, 'jugadores')) + ' jugadores') +
         kpi('Inscripciones del mes', fmt.money(suma(delMes, 'inscripciones')), 'con IVA') +
-        kpi('Margen del mes', '<span class="' + signo(sumaB(delMes, 'margen')) + '">' + fmt.money(sumaB(delMes, 'margen')) + '</span>', 'torneos · + ' + fmt.money(sumaB(delMes, 'gananciaPremios')) + ' de los premios en sus facturas') +
+        (vend ? '' : kpi('Margen del mes', '<span class="' + signo(sumaB(delMes, 'margen')) + '">' + fmt.money(sumaB(delMes, 'margen')) + '</span>', 'torneos · + ' + fmt.money(sumaB(delMes, 'gananciaPremios')) + ' de los premios en sus facturas')) +
         kpi('Por cobrar', fmt.money(suma(ts, 'porCobrar')), 'inscripciones pendientes o adeudadas') + '</div>' +
         '<div class="filters-bar"><div class="select-input"><select data-filter="torneos.mes" aria-label="Mes">' +
           GS.options([{ value: '', label: 'Todos los meses' }].concat(meses.map((m) => ({ value: m, label: MESES_T[Number(m.slice(5, 7)) - 1] + ' ' + m.slice(0, 4) }))), f.mes) + '</select></div></div>' +
         // Tabla con el menú ▾ de cada columna (ordenar y filtrar), como las demás tablas.
-        '<div class="table-wrap"><table class="data-table"><thead><tr><th></th>' + GS.tablaEncabezado('torneos', colsTorneos) + '</tr></thead><tbody>' +
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th></th>' + GS.tablaEncabezado('torneos', cols) + '</tr></thead><tbody>' +
         (ts.length ? (filasT.map((t) => {
           const open = abiertos.has(t.id);
           return '<tr class="fila-compra' + (open ? ' abierta' : '') + '" data-action="verTorneo" data-id="' + esc(t.id) + '"><td><span class="chev">' + (open ? '▾' : '▸') + '</span></td>' +
-            colsTorneos.map((c) => '<td class="' + (c.right ? 'cell-num right ' : '') + (c.clase || '') + '">' + c.celda(t) + '</td>').join('') + '</tr>' +
+            cols.map((c) => '<td class="' + (c.right ? 'cell-num right ' : '') + (c.clase || '') + '">' + c.celda(t) + '</td>').join('') + '</tr>' +
             (open ? '<tr class="detalle-row"><td colspan="10">' + detalle(t) + '</td></tr>' : '');
         }).join('') || '<tr><td colspan="10" class="muted center" style="padding:14px;">Ningún torneo coincide con los filtros.</td></tr>')
           : '<tr><td colspan="10">' + GS.empty('Sin torneos', 'Sube el archivo .tdf que exporta TOM al terminar el torneo.', 'torneos') + '</td></tr>') +
         '</tbody>' + (filasT.length ? '<tfoot><tr class="total-row"><td></td><td colspan="2">Total · ' + filasT.length + (filasT.length === 1 ? ' torneo' : ' torneos') + '</td>' +
-          '<td class="cell-num right">' + fmt.num(suma(filasT, 'jugadores')) + '</td><td class="cell-num right">' + fmt.money(suma(filasT, 'inscripciones')) + '</td>' +
-          '<td class="cell-num right">' + fmt.money(suma(filasT, 'premiosBruto')) + '</td><td class="cell-num right">' + fmt.money(suma(filasT, 'juez')) + '</td>' +
-          '<td class="cell-num right"><strong class="' + signo(sumaB(filasT, 'margen')) + '">' + fmt.money(sumaB(filasT, 'margen')) + '</strong></td>' +
-          '<td class="cell-num right">' + fmt.money(sumaB(filasT, 'gananciaPremios')) + '</td><td class="cell-num right">' + fmt.money(suma(filasT, 'porCobrar')) + '</td></tr></tfoot>' : '') +
+          cols.filter((c) => c.id !== 'fecha' && c.id !== 'torneo').map((c) => '<td class="cell-num right">' + (pie[c.id] ? pie[c.id](filasT) : '') + '</td>').join('') + '</tr></tfoot>' : '') +
         '</table></div>';
       const input = document.getElementById('tdf-input');
       if (input) input.addEventListener('change', async () => {
@@ -341,7 +348,7 @@
     const cajaAbierta = t.cajaEstado === 'abierta';
     const medios = data().catalogos.mediosCaja;
     const filaRes = (l, v, cls) => '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + l + '</td><td class="cell-num right">' + v + '</td></tr>';
-    return '<div class="detalle-compra" style="padding:14px 10px;">' +
+    return '<div class="detalle-compra" style="padding:14px 10px;">' + (GS.esVendedor() ? '' :   // resultado, juez y premios: solo administración
       '<div class="dash-grid">' +
       // Resultado
       '<div class="panel"><div class="panel-head"><h3>Resultado</h3><span class="tag">' + esc(t.ciudad || '') + (t.rondas ? ' · ' + t.rondas + ' rondas' : '') + '</span></div><div class="panel-body"><table class="mini-table"><tbody>' +
@@ -374,7 +381,7 @@
           '<span><strong>' + fmt.money(t.participacionMonto) + '</strong> ' + (op ? GS.iconBtn('participacionTorneo', t.id, 'edit', 'Editar: cantidad, precio o quitar') : '') + '</span></div>' : '') +
         (op ? '<div class="btn-row" style="margin-top:8px;"><button class="btn small secondary" data-action="agregarPremio" data-id="' + esc(t.id) + '">' + GS.icon('plus', 2.4) + 'Premios del inventario</button>' +
           (t.participacion ? '' : '<button class="btn small secondary" data-action="participacionTorneo" data-id="' + esc(t.id) + '">' + GS.icon('plus', 2.4) + 'Sobres de participación</button>') + '</div>' : '') +
-      '</div></div></div>' +
+      '</div></div></div>') +
       // Jugadores
       '<div class="table-wrap" style="margin-top:14px;"><table class="data-table"><thead><tr><th class="right">Lugar</th><th>Jugador</th><th>Cliente</th><th>Inscripción</th><th class="right">Monto</th><th>Ticket / venta</th><th></th></tr></thead><tbody>' +
       t.jugadores.map((j) => '<tr><td class="cell-num right">' + (j.lugar ? j.lugar + 'º' : '—') + '</td>' +

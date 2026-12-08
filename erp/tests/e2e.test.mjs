@@ -1605,3 +1605,51 @@ test("torneos: filtro por mes y fila de totales", { skip }, async () => {
     assert.deepEqual(errores, []);
   } finally { await browser.close(); }
 });
+
+test("rol vendedor: caja, inventario, torneos y clientes, sin costos ni finanzas", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser, { user: "vendedor@gsprime.cl" });
+    assert.match(await page.textContent("#user-role"), /Vendedor/);
+    assert.equal(await page.locator("#topbar-title").textContent(), "Caja del día", "entra a la caja");
+    const nav = await page.locator("#nav [data-nav]").evaluateAll((els) => els.map((e) => e.dataset.nav));
+    assert.deepEqual(nav, ["caja", "inventario", "torneos", "clientes"]);
+    // Caja: solo la pestaña Caja, puede vender y registrar compras/gastos, no anular
+    assert.deepEqual(await page.locator(".tabs .tab").evaluateAll((els) => els.map((e) => e.textContent.trim())), ["Caja"]);
+    if (await page.locator('[data-action="abrirCaja"]').count()) { await page.click('[data-action="abrirCaja"]'); await page.waitForSelector('[data-action="nuevoTicket"]'); }
+    assert.equal(await page.locator('[data-action="nuevaSalidaCaja"]').count(), 1);
+    assert.equal(await page.locator('[data-action="anularTicket"], [data-action="cerrarCaja"]').count(), 0);
+    // Inventario: sin costos ni ganancias; el lápiz cambia solo el precio
+    await page.click('[data-nav="inventario"]');
+    const cab = await page.textContent("#inv-thead");
+    assert.match(cab, /Precio venta/);
+    assert.doesNotMatch(cab, /Costo|Ganancia/);
+    assert.doesNotMatch(await page.textContent("#inv-resumen"), /Valor a costo|Ganancia/);
+    assert.equal(await page.locator('[data-action="editarProducto"], [data-action="agregarProductoVenta"], [data-action="exportarInventario"]').count(), 0);
+    const id = await page.locator('#inv-tbody [data-action="precioProducto"]').first().getAttribute("data-id");
+    await page.click('#inv-tbody [data-action="precioProducto"][data-id="' + id + '"]');
+    await modal(page).locator('input[name="precioVenta"]').fill("12345");
+    await modal(page).locator('[type="submit"]').click();
+    await toast(page, /Precio actualizado/);
+    assert.equal(await page.evaluate((pid) => GS.state.data.productos.find((p) => p.id === pid).precio, id), 12345);
+    // Torneos: sin premios, juez ni márgenes
+    await page.click('[data-nav="torneos"]');
+    const cabT = await page.locator(".data-table thead").first().textContent();
+    assert.match(cabT, /Inscripciones/);
+    assert.doesNotMatch(cabT, /Premios|Juez|Margen/);
+    assert.equal(await page.locator('[data-action="subirTdf"]').count(), 1);
+    if (await page.locator('tr[data-action="verTorneo"]').count()) {
+      await page.locator('tr[data-action="verTorneo"]').first().click();
+      await page.waitForSelector(".detalle-row");
+      assert.equal(await page.locator('.detalle-row [data-action="agregarPremio"], .detalle-row [data-juez]').count(), 0);
+    }
+    await page.click('[data-action="tab"][data-id="torneos.story"]');
+    await page.click('[data-nav="clientes"]');
+    // Si intenta ir a Finanzas, vuelve a la caja
+    await page.evaluate(() => GS.go("finanzas"));
+    assert.equal(await page.locator("#topbar-title").textContent(), "Caja del día");
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});

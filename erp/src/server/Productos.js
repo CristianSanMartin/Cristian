@@ -44,6 +44,16 @@ const Productos = {
     return nuevo;
   },
 
+  /** Solo el precio de venta (lo que puede tocar un vendedor). Precio 0 o vacío = volver al PVP. */
+  cambiarPrecio(p, user) {
+    const prod = Productos.requerir(p.id);
+    const precio = Util.entero(p.precioVenta, 'El precio de venta');
+    const datos = { precioManual: precio > 0, precioVenta: precio > 0 ? precio : 0 };
+    const nuevo = Db.update('Productos', prod.id, Object.assign(datos, Util.sello(user)));
+    Audit.log(user, 'editar', 'Producto', prod.id, Audit.diff(prod, nuevo));
+    return nuevo;
+  },
+
   cambiarActivo(p, user) {
     const prod = Productos.requerir(p.id);
     const activo = p.activo === true;

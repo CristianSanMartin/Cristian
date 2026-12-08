@@ -15,13 +15,15 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.55.1',
+  version: '2.56.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
 
 /** Jerarquía de roles: un rol incluye los permisos de los de menor nivel. */
-const ROLES = { lectura: 1, operador: 2, admin: 3 };
+// Vendedor: está entre lectura y operador; además puede usar las acciones marcadas "vendedor: true" en rutas_()
+// (caja, torneos, clientes, Story). No ve costos, márgenes ni finanzas (Snapshot.paraVendedor).
+const ROLES = { lectura: 1, vendedor: 1.5, operador: 2, admin: 3 };
 
 /** Campos de auditoría comunes. */
 const AUDIT_COLS = { creadoEn: 't', creadoPor: 's', actualizadoEn: 't', actualizadoPor: 's' };
@@ -88,6 +90,8 @@ const SCHEMA = {
     cols: Object.assign({
       id: 's', fecha: 'd', clienteId: 's', canal: 's', evento: 's', medioPago: 's', boleta: 's',
       abono: 'n', comision: 'n', anulada: 'b', notas: 's',
+      // Quién hizo la venta (correo): el que registró el ticket en la caja o quien la creó en Ventas.
+      vendedor: 's',
     }, AUDIT_COLS),
   },
   /** Línea de venta: unidades que salen de UN lote (CPI). costo = costo unitario del lote al vender. */

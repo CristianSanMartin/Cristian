@@ -1942,3 +1942,33 @@ test("compra de singles a cliente en abonos: total, abonos en Finanzas y lo que 
   assert.deepEqual([x.abonado, x.saldo, x.abonos.length], [50000, 0, 2]);
   assert.match(errorDe(s.call("abonarCompraCliente", { id: r.id, monto: 1, fecha: "2026-12-06" })), /ya está pagada/);
 });
+
+test("vendedor: vende, edita tickets, cambia precios y maneja torneos; no ve costos ni finanzas", () => {
+  const s = createServer();
+  const { prods } = conInventario(s);
+  s.ok("guardarUsuario", { email: "vende@gsprime.cl", nombre: "Vende", rol: "vendedor" });
+  const caja = s.as("vende@gsprime.cl").ok("abrirCaja", { fecha: "2026-10-12" }).result;
+  const precio = s.ok("bootstrap").data.productos.find(p => p.id === prods.miniTin.id).precio;
+  const t = s.ok("guardarTicket", { cajaId: caja.id, cliente: "Juan Pérez", lineas: [{ productoId: prods.miniTin.id, cantidad: 1 }], pagos: [{ medio: "efectivo", monto: precio }] }).result;
+  s.ok("guardarTicket", { id: t.id, cajaId: caja.id, cliente: "Juan Pérez", lineas: [{ productoId: prods.miniTin.id, cantidad: 2 }], pagos: [{ medio: "efectivo", monto: precio * 2 }] });
+  s.ok("guardarTicket", { cajaId: caja.id, tipo: "egreso", cliente: "Pedro Prueba", lineas: [{ categoria: "compra_singles", descripcion: "lote", monto: 5000 }] });
+  s.ok("precioProducto", { id: prods.miniTin.id, precioVenta: 9990 });
+  assert.equal(s.ok("bootstrap").data.productos.find(p => p.id === prods.miniTin.id).precio, 9990);
+  // Lo que no le corresponde
+  for (const [accion, datos] of [["anularTicket", { id: t.id }], ["cerrarCaja", { id: caja.id }], ["guardarProducto", { nombre: "X" }], ["crearVenta", {}],
+    ["guardarMovimiento", {}], ["premiosTorneo", {}], ["juezTorneo", {}], ["registrarSalida", {}], ["registrarCobro", {}], ["guardarUsuario", {}], ["auditoria", {}]]) {
+    assert.equal(s.call(accion, datos).code, "SIN_PERMISO", accion);
+  }
+  // La foto de datos no trae costos, márgenes ni finanzas
+  const d = s.ok("bootstrap").data;
+  assert.equal(d.user.rol, "vendedor");
+  assert.equal(d.movimientos.length, 0);
+  assert.equal(d.compras.length, 0);
+  assert.ok(d.lotes.length && d.lotes.every(l => !("costo" in l) && !("costoNeto" in l) && !("gananciaProyectada" in l)));
+  assert.ok(d.productos.every(p => !("ultimoCosto" in p)));
+  // Al cerrar (admin), la venta queda a nombre de quien registró el ticket
+  s.as("admin@gsprime.cl").ok("cerrarCaja", { id: caja.id });
+  const v = s.ok("bootstrap").data.ventas.find(x => /Ticket TK-20261012-01/.test(x.notas));
+  assert.equal(v.vendedor, "vende@gsprime.cl");
+  assert.ok(s.ok("bootstrap").data.movimientos.length > 0, "el admin sí ve finanzas");
+});

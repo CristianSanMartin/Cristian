@@ -8,7 +8,7 @@
   'use strict';
   const { fmt, esc } = GS;
   const data = () => GS.state.data;
-  const ROL_LABEL = { admin: 'Administrador', operador: 'Operador', lectura: 'Solo lectura' };
+  const ROL_LABEL = { admin: 'Administrador', operador: 'Operador', vendedor: 'Vendedor', lectura: 'Solo lectura' };
   let auditoria = null;
 
   const colsUsuarios = [
@@ -37,7 +37,7 @@
   function tabUsuarios() {
     const users = GS.tablaAplicar('usuarios', usuariosOrdenados(), colsUsuarios);
     return '<div class="notice">Para entrar, cada persona necesita <strong>dos cosas</strong>: estar en esta lista (activa) y tener acceso de <strong>edición</strong> a la planilla del ERP en Google Drive. ' +
-      'Roles: <strong>Solo lectura</strong> consulta; <strong>Operador</strong> crea y edita preventas, productos y proveedores; <strong>Administrador</strong> además elimina y gestiona usuarios.</div>' +
+      'Roles: <strong>Solo lectura</strong> consulta; <strong>Vendedor</strong> atiende la caja (ventas, compras de singles y gastos), cambia precios, maneja torneos y clientes, sin ver costos, márgenes ni finanzas; <strong>Operador</strong> crea y edita preventas, productos y proveedores; <strong>Administrador</strong> además elimina y gestiona usuarios.</div>' +
       '<div class="btn-row" style="justify-content:flex-end;margin-bottom:12px;"><button class="btn" data-action="nuevoUsuario">' + GS.icon('plus', 2.4) + 'Agregar usuario</button></div>' +
       '<div class="table-wrap"><table class="data-table" style="min-width:680px;"><thead><tr>' + GS.tablaEncabezado('usuarios', colsUsuarios) + '<th class="right">Acciones</th></tr></thead><tbody>' +
       users.map((u) => '<tr class="' + (u.activo ? '' : 'row-muted') + '">' + colsUsuarios.map((c) => '<td>' + c.celda(u) + '</td>').join('') +
