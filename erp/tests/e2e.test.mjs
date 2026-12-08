@@ -1554,3 +1554,35 @@ test("torneos: la tabla tiene el menú ▾ de cada columna (filtrar y ordenar)",
     assert.deepEqual(errores, []);
   } finally { await browser.close(); }
 });
+
+test("caja: compra de singles en abonos y Por pagar a clientes en el Dashboard", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    await page.evaluate(async () => {
+      const c = (await GS.api("abrirCaja", { fecha: "2025-09-01" })).result;
+      GS.setData((await GS.api("bootstrap")).data);
+      GS.filters("caja", { caja: "", tab: "caja" }).caja = c.id;
+    });
+    await page.click('[data-nav="caja"]');
+    await page.click('[data-action="nuevaSalidaCaja"]');
+    const m = modal(page);
+    await m.locator('[name="enAbonos"]').check();
+    assert.equal(await m.locator("[data-sal-total]").isVisible(), true);
+    await m.locator('[name="total"]').fill("30000");
+    await m.locator('[name="monto"]').fill("5000");
+    await m.locator('[name="cliente"]').fill("Vendedor De Prueba");
+    await m.locator('button[type="submit"]').click();
+    await toast(page, /Compra CCL-\d{4} a Vendedor De Prueba registrada · por pagar \$25\.000/);
+    await page.click('[data-nav="dashboard"]');
+    const k = page.locator('[data-action="verComprasClientes"]');
+    assert.equal((await k.locator(".kpi-value").textContent()).trim(), "$25.000");
+    await k.click();
+    await page.click('[data-action="abonarCompraCliente"]');
+    await modal(page).locator('[name="monto"]').fill("25000");
+    await modal(page).locator('button[type="submit"]').click();
+    await toast(page, /compra pagada/);
+    assert.equal((await page.locator('[data-action="verComprasClientes"] .kpi-value').textContent()).trim(), "$0");
+    assert.deepEqual(errores, []);
+  } finally { await browser.close(); }
+});

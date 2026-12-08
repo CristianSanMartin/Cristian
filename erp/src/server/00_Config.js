@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.54.1',
+  version: '2.55.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -254,6 +254,14 @@ const SCHEMA = {
     cols: Object.assign({
       id: 's', creditoId: 's', numero: 'n', fecha: 'd', total: 'n', capital: 'n', estado: 's', fechaPago: 'd', movCapital: 's', movInteres: 's',
     }, AUDIT_COLS),
+  },
+  /**
+   * Compras de singles a clientes pagadas en abonos (CCL-0001): el total comprado; cada abono es un egreso de
+   * Finanzas (Compra · Singles) con referencia a esta compra. Lo que falta es "Por pagar a clientes".
+   */
+  Compras_Clientes: {
+    key: 'id',
+    cols: Object.assign({ id: 's', fecha: 'd', clienteId: 's', cliente: 's', total: 'n', detalle: 's', notas: 's', anulada: 'b' }, AUDIT_COLS),
   },
   /** Fondos para la Story IG (FON-0001): imagen 1080 × 1920 en Drive ("drive:<id>"). */
   Story_Fondos: {

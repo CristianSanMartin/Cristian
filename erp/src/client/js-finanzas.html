@@ -817,6 +817,38 @@
     });
   };
 
+  /* ---------- compras a clientes por pagar (singles comprados en abonos) ---------- */
+
+  GS.comprasClientes = () => data().comprasClientes || [];
+  GS.tablaComprasClientes = () => {
+    const lista = GS.comprasClientes();
+    if (!lista.length) return GS.empty('Sin compras por pagar', 'En la caja, "Compra / gasto" → Compra de singles → "Pagar en abonos".', 'finanzas');
+    const op = GS.puede('operador');
+    const debe = lista.reduce((t, x) => t + x.saldo, 0);
+    return '<div class="table-wrap"><table class="data-table" style="min-width:0"><thead><tr><th>Cliente</th><th>Fecha</th><th>Detalle</th><th class="right">Comprado</th><th class="right">Abonado</th><th class="right">Por pagar</th><th></th></tr></thead><tbody>' +
+      lista.map((x) => '<tr class="' + (x.saldo ? '' : 'row-muted') + '"><td class="cell-strong">' + esc(x.cliente) + '<div class="cell-dim">' + esc(x.id) + '</div></td><td class="nowrap">' + fmt.date(x.fecha) + '</td>' +
+        '<td class="cell-dim">' + esc(x.detalle || '—') + (x.abonos.length ? '<div>' + x.abonos.map((a) => fmt.date(a.fecha) + ' ' + fmt.money(a.monto)).join(' · ') + '</div>' : '') + '</td>' +
+        '<td class="cell-num right">' + fmt.money(x.total) + '</td><td class="cell-num right">' + (x.abonado ? '−' + fmt.money(x.abonado) : '—') + '</td>' +
+        '<td class="cell-num right"><strong class="' + (x.saldo ? 'text-danger' : 'muted') + '">' + (x.saldo ? fmt.money(x.saldo) : 'Pagado') + '</strong></td>' +
+        '<td>' + (op && x.saldo ? '<button class="btn small secondary" data-action="abonarCompraCliente" data-id="' + esc(x.id) + '">Abonar</button>' : '') + '</td></tr>').join('') +
+      '</tbody><tfoot><tr><td colspan="5" class="right">Total por pagar</td><td class="cell-num right"><strong>' + fmt.money(debe) + '</strong></td><td></td></tr></tfoot></table></div>' +
+      '<p class="table-note">Singles comprados a clientes que se pagan en abonos. Cada abono queda en Finanzas como "Compra · Singles · cliente" el día que se paga.</p>';
+  };
+  GS.actions.abonarCompraCliente = (id) => {
+    const x = GS.comprasClientes().find((c) => c.id === id);
+    if (!x) return;
+    GS.formModal({
+      title: 'Abono a ' + x.cliente,
+      submitLabel: 'Registrar abono',
+      fields: () => '<p class="hint">Compra ' + esc(x.id) + ' del ' + fmt.date(x.fecha) + ' por ' + fmt.money(x.total) + (x.abonado ? ', abonado ' + fmt.money(x.abonado) : '') + '. Falta <strong>' + fmt.money(x.saldo) + '</strong>.</p>' +
+        '<div class="form-grid"><div class="form-field"><label>Monto *</label><input type="number" name="monto" min="1" max="' + x.saldo + '" step="1" value="' + x.saldo + '"></div>' +
+        '<div class="form-field"><label>Fecha *</label><input type="date" name="fecha" value="' + esc(data().hoy) + '"></div>' +
+        '<div class="form-field"><label>Pagado desde</label><select name="cuenta">' + GS.options([{ value: 'caja', label: 'Caja (efectivo)' }, { value: 'banco', label: 'Banco (transferencia)' }], 'banco') + '</select></div>' +
+        '<div class="form-field"><label>Notas</label><input name="notas" maxlength="120"></div></div>',
+      onSubmit: (v) => GS.mutate('abonarCompraCliente', Object.assign({ id: id }, v), (r) => 'Abono registrado' + (r.debe > 0 ? ' · falta ' + fmt.money(r.debe) : ' · compra pagada')),
+    });
+  };
+
   /* ---------- formulario ---------- */
 
   /** pre (opcional, desde Compras → Nueva compra): { titulo, categoria, subcategoria, ayuda }. */

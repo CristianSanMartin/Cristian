@@ -541,7 +541,10 @@
       submitLabel: 'Guardar',
       fields: () => '<div class="form-grid">' +
         '<div class="form-field"><label>Qué fue *</label><select name="categoria">' + GS.options(Object.keys(tipos).map((k) => ({ value: k, label: tipos[k].label })), l.categoria) + '</select></div>' +
-        '<div class="form-field"><label>Monto *</label><input type="number" name="monto" min="1" step="1" value="' + esc(l.monto) + '"></div>' +
+        '<div class="form-field"><label data-sal-monto-lbl>Monto *</label><input type="number" name="monto" min="1" step="1" value="' + esc(l.monto) + '"></div>' +
+        // Compra de singles en abonos (nueva): total comprado + lo que se paga hoy; el resto queda "Por pagar a clientes".
+        (t ? '' : '<div class="form-field full" data-sal-abonos' + (l.categoria === 'compra_singles' ? '' : ' hidden') + '><label class="check"><input type="checkbox" name="enAbonos"> Pagar en abonos (lo que falta queda en "Por pagar a clientes")</label></div>' +
+          '<div class="form-field" data-sal-total hidden><label>Total de la compra *</label><input type="number" name="total" min="1" step="1"></div>') +
         // Compra de singles: a quién se le compra (obligatorio).
         '<div class="form-field full" data-sal-cliente' + (l.categoria === 'compra_singles' ? '' : ' hidden') + '><label>Cliente (a quién le compramos) *</label><input name="cliente" list="sal-clientes" autocomplete="off" maxlength="120" value="' + esc(t ? t.cliente : '') + '">' +
           '<datalist id="sal-clientes">' + data().clientes.map((x) => '<option value="' + esc(x.nombre) + '">').join('') + '</datalist></div>' +
@@ -549,9 +552,26 @@
         '<div class="form-field"><label>Pagado desde</label><select name="cuenta">' + GS.options([{ value: 'caja', label: 'Caja (efectivo)' }, { value: 'banco', label: 'Banco (transferencia)' }], t ? t.cuenta : 'caja') + '</select></div>' +
         '<div class="form-field full"><label>Notas</label><input name="notas" maxlength="300" value="' + esc(t ? t.notas : '') + '"></div></div>' +
         '<p class="hint">Al cerrar la caja queda en Finanzas: la compra de singles como "Singles · cliente" y los gastos en su categoría.</p>',
-      onMount: (form) => form.querySelector('[name="categoria"]').addEventListener('change', (e) => { form.querySelector('[data-sal-cliente]').hidden = e.target.value !== 'compra_singles'; }),
-      onSubmit: (v) => GS.mutate('guardarTicket', { id: t ? t.id : '', cajaId: c.id, tipo: 'egreso', cuenta: v.cuenta, notas: v.notas, cliente: v.categoria === 'compra_singles' ? v.cliente : '', lineas: [{ categoria: v.categoria, descripcion: v.descripcion, monto: v.monto }] },
-        (r) => 'Ticket ' + r.id + (t ? ' actualizado' : ' registrado')),
+      onMount: (form) => {
+        const abonos = () => !t && form.elements.enAbonos && form.elements.enAbonos.checked && form.elements.categoria.value === 'compra_singles';
+        const upd = () => {
+          const singles = form.elements.categoria.value === 'compra_singles';
+          form.querySelector('[data-sal-cliente]').hidden = !singles;
+          const ab = form.querySelector('[data-sal-abonos]');
+          if (ab) ab.hidden = !singles;
+          const tot = form.querySelector('[data-sal-total]');
+          if (tot) tot.hidden = !abonos();
+          form.querySelector('[data-sal-monto-lbl]').textContent = abonos() ? 'Abono hoy (puede ser 0)' : 'Monto *';
+          form.elements.monto.min = abonos() ? 0 : 1;
+        };
+        form.addEventListener('change', upd);
+        upd();
+      },
+      onSubmit: (v, form) => (!t && v.categoria === 'compra_singles' && form && form.elements.enAbonos && form.elements.enAbonos.checked
+        ? GS.mutate('crearCompraCliente', { fecha: c.fecha, cliente: v.cliente, total: v.total, abono: v.monto || 0, cuenta: v.cuenta, detalle: v.descripcion, notas: v.notas },
+          (r) => 'Compra ' + r.id + ' a ' + r.cliente + ' registrada' + (r.debe ? ' · por pagar ' + fmt.money(r.debe) : ''))
+        : GS.mutate('guardarTicket', { id: t ? t.id : '', cajaId: c.id, tipo: 'egreso', cuenta: v.cuenta, notas: v.notas, cliente: v.categoria === 'compra_singles' ? v.cliente : '', lineas: [{ categoria: v.categoria, descripcion: v.descripcion, monto: v.monto }] },
+        (r) => 'Ticket ' + r.id + (t ? ' actualizado' : ' registrado'))),
     });
   }
 

@@ -1924,3 +1924,21 @@ test("abono de deuda en el mismo ticket: pagado con TUU, queda como abono de la 
   v = d.ventas.find(x => x.id === deuda.id);
   assert.deepEqual([v.saldo, v.comision], [10000, 0]);
 });
+
+test("compra de singles a cliente en abonos: total, abonos en Finanzas y lo que falta", () => {
+  const s = createServer();
+  assert.match(errorDe(s.call("crearCompraCliente", { fecha: "2026-12-01", cliente: "Vendedor Prueba", total: 50000, abono: 60000 })), /no puede ser mayor a 50000/);
+  const r = s.ok("crearCompraCliente", { fecha: "2026-12-01", cliente: "Vendedor Prueba", total: 50000, abono: 10000, cuenta: "caja", detalle: "lote" }).result;
+  assert.equal(r.debe, 40000);
+  let d = s.ok("bootstrap").data;
+  let x = d.comprasClientes.find(c => c.id === r.id);
+  assert.deepEqual([x.total, x.abonado, x.saldo, x.cliente], [50000, 10000, 40000, "Vendedor Prueba"]);
+  const mov = d.movimientos.find(m => m.referencia === r.id);
+  assert.deepEqual([mov.categoria, mov.subcategoria, mov.monto, mov.cuenta], ["compra", "Singles · Vendedor Prueba", 10000, "caja"]);
+  assert.ok(d.clientes.some(c => c.nombre === "Vendedor Prueba"), "el cliente queda registrado");
+  assert.match(errorDe(s.call("abonarCompraCliente", { id: r.id, monto: 50000, fecha: "2026-12-05" })), /no puede ser mayor a 40000/);
+  s.ok("abonarCompraCliente", { id: r.id, monto: 40000, fecha: "2026-12-05", cuenta: "banco" });
+  x = s.ok("bootstrap").data.comprasClientes.find(c => c.id === r.id);
+  assert.deepEqual([x.abonado, x.saldo, x.abonos.length], [50000, 0, 2]);
+  assert.match(errorDe(s.call("abonarCompraCliente", { id: r.id, monto: 1, fecha: "2026-12-06" })), /ya está pagada/);
+});
