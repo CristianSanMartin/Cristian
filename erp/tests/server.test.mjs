@@ -1974,3 +1974,15 @@ test("vendedor: vende, edita tickets, cambia precios y maneja torneos; no ve cos
   assert.equal(v.vendedor, "vende@gsprime.cl");
   assert.ok(s.ok("bootstrap").data.movimientos.length > 0, "el admin sí ve finanzas");
 });
+
+test("en línea: cada guardado deja un sello que las otras pantallas consultan con 'cambios'", () => {
+  const s = createServer();
+  s.ok("guardarUsuario", { email: "vende@gsprime.cl", nombre: "Vende", rol: "vendedor" });
+  const antes = s.as("vende@gsprime.cl").ok("cambios").data.cambio;
+  assert.equal(s.ok("bootstrap").data.cambio, antes, "la foto trae el mismo sello");
+  const r = s.as("admin@gsprime.cl").ok("guardarCliente", { nombre: "Cliente Nuevo" });
+  assert.equal(r.data.cambio, s.ok("cambios").data.cambio, "quien guarda ya queda al día");
+  const ahora = s.as("vende@gsprime.cl").ok("cambios").data.cambio;
+  assert.notEqual(ahora, antes);
+  assert.match(ahora, /\|admin@gsprime\.cl$/);
+});

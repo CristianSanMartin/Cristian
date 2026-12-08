@@ -68,6 +68,36 @@
     }
   };
 
+  /**
+   * En línea: cada 20 s (con la pestaña visible) pregunta al servidor si alguien guardó algo.
+   * Si hubo un cambio de otro usuario, recarga los datos, salvo que haya una ventana abierta o
+   * se esté escribiendo en un campo (lo intenta en la siguiente vuelta, para no borrar lo escrito).
+   */
+  let pendiente = false;
+  async function revisarCambios() {
+    const d = GS.state.data;
+    if (!d || document.hidden) return;
+    try {
+      if (!pendiente) {
+        const r = await GS.api('cambios');
+        if (!r.data || !r.data.cambio || r.data.cambio === d.cambio) return;
+        pendiente = r.data.cambio;
+      }
+      const activo = document.activeElement;
+      const escribiendo = activo && /^(INPUT|TEXTAREA|SELECT)$/.test(activo.tagName) && activo.type !== 'checkbox' && !activo.hasAttribute('data-filter');
+      if (openModals.length || escribiendo) return;
+      const quien = String(pendiente).split('|')[1] || '';
+      const res = await GS.api('bootstrap');
+      pendiente = false;
+      if (!document.hidden && !openModals.length) {
+        GS.setData(res.data);
+        GS.render();
+        if (quien && quien !== res.data.user.email) GS.toast('Datos actualizados: ' + quien + ' guardó cambios');
+      }
+    } catch (e) { /* sin conexión o sesión vencida: se reintenta en la próxima vuelta */ }
+  }
+  GS.revisarCambios = revisarCambios;
+
   /* ---------- formato ---------- */
 
   const nf = new Intl.NumberFormat('es-CL');
@@ -672,6 +702,8 @@
       document.getElementById('boot').classList.add('hidden');
       document.getElementById('app').classList.remove('hidden');
       GS.render();
+      setInterval(revisarCambios, 20000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) revisarCambios(); });
     } catch (err) {
       const denied = err.code === 'NO_AUTORIZADO';
       const notInstalled = err.code === 'NO_INSTALADO';

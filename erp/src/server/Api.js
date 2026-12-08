@@ -22,6 +22,8 @@ function include_(nombre) {
 function rutas_() {
   return {
     bootstrap: { rol: 'lectura', fn: (p, u) => Snapshot.build(u) },
+    // Liviano: la pantalla lo consulta cada tanto para saber si otro usuario guardó algo.
+    cambios: { rol: 'lectura', fn: () => ({ cambio: Api.ultimoCambio() }) },
     auditoria: { rol: 'admin', fn: () => Snapshot.auditoria() },
     vaciarAuditoria: { rol: 'admin', write: true, fn: () => { Db.vaciar('Auditoria'); } },
 
@@ -151,6 +153,7 @@ function api(accion, datos) {
     let tFn, tFlush;
     try {
       result = ruta.fn(payload, user);
+      Api.marcarCambio(user);
       tFn = Date.now();
       SpreadsheetApp.flush();
       tFlush = Date.now();
@@ -173,6 +176,14 @@ function api(accion, datos) {
 }
 
 const Api = {
+  /** Sello del último guardado (cualquier usuario): las otras pantallas abiertas lo comparan para refrescarse solas. */
+  marcarCambio(user) {
+    try { PropertiesService.getScriptProperties().setProperty('ULTIMO_CAMBIO', Date.now() + '|' + user.email); } catch (e) { /* no es crítico */ }
+  },
+  ultimoCambio() {
+    try { return PropertiesService.getScriptProperties().getProperty('ULTIMO_CAMBIO') || ''; } catch (e) { return ''; }
+  },
+
   /**
    * Tiempos de cada llamada en los registros de ejecución de Apps Script (Ejecuciones → registros):
    * espera del candado, la acción, el guardado en la planilla (flush), la foto de datos que vuelve a la
@@ -312,6 +323,7 @@ const Snapshot = {
     return Snapshot.compactar({
       app: { nombre: APP.nombre, version: APP.version, iva: APP.iva },
       hoy: Util.hoy(),
+      cambio: Api.ultimoCambio(),
       user: { email: user.email, nombre: user.nombre, rol: user.rol },
       catalogos: {
         idiomas: IDIOMAS, tipos: TIPOS_PRODUCTO, canales: CANALES, mediosPago: MEDIOS_PAGO, comisiones: COMISIONES_PAGO,
