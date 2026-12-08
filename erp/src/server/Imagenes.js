@@ -43,8 +43,9 @@ const Imagenes = {
     return creada;
   },
 
-  compartir(user, carpeta) {
-    if (!user.activo || !Auth.puede(user, 'operador')) return;
+  /** Comparte una carpeta como editor. Imágenes: desde vendedor (fondos y Pokémon de las Story); facturas: desde operador. */
+  compartir(user, carpeta, rolMinimo) {
+    if (!user.activo || !Auth.puede(user, rolMinimo || 'vendedor')) return;
     try {
       (carpeta || Imagenes.carpeta()).addEditor(user.email);
     } catch (e) {
@@ -107,7 +108,7 @@ const Imagenes = {
     const padres = DriveApp.getFileById(Db.ss().getId()).getParents();
     const carpeta = padres.hasNext() ? padres.next().createFolder(Imagenes.NOMBRE_FACTURAS) : DriveApp.createFolder(Imagenes.NOMBRE_FACTURAS);
     props.setProperty('CARPETA_FACTURAS', carpeta.getId());
-    Db.all('Usuarios').forEach((u) => Imagenes.compartir(u, carpeta));
+    Db.all('Usuarios').forEach((u) => Imagenes.compartir(u, carpeta, 'operador'));
     return carpeta;
   },
 

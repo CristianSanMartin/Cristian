@@ -377,6 +377,8 @@ test("imágenes: carpeta en Drive, subida al crear desde preventa, reemplazo y q
   s.ok("guardarUsuario", { email: "vista@gsprime.cl", nombre: "Vista", rol: "lectura" });
   assert.ok(drive.folders[carpetaId].editors.includes("socio@gsprime.cl"));
   assert.ok(!drive.folders[carpetaId].editors.includes("vista@gsprime.cl"));
+  s.ok("guardarUsuario", { email: "vende@gsprime.cl", nombre: "Vende", rol: "vendedor" });
+  assert.ok(drive.folders[carpetaId].editors.includes("vende@gsprime.cl"), "el vendedor sube fondos e imágenes de las Story");
 
   const img = { mime: "image/jpeg", base64: "QUJD" };
   const pv = s.ok("guardarPreventa", { proveedorId: asmodee(s).id, producto: "POKEMON TCG 30TH CELEBRATION - MINI TIN ENG", lanzamiento: "2026-10-02", solicitado: 1, costoNeto: 1, imagen: img }).result;
