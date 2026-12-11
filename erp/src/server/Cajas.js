@@ -765,7 +765,9 @@ const Cajas = {
     const abonadoEl = {};
     Db.all('Abonos_TUU').forEach((a) => { if (a.ticketId && !a.cuotaId) abonadoEl[a.ticketId + '|' + a.pago] = a.fechaAbono; });
     const res = {};
-    Db.all('Cajas').filter((c) => c.estado === 'cerrada').forEach((c) => {
+    // También las cajas reabiertas: sus tickets ya pasados siguen esperando el abono de TUU
+    // (antes, al reabrir una caja, su TUU contaba como si ya hubiera llegado al banco).
+    Db.all('Cajas').filter((c) => c.estado === 'cerrada' || Cajas._docs(c).length).forEach((c) => {
       const fecha = Cajas.fechaAbono(c.fecha, feriados);
       Cajas._docs(c).filter((d) => !(d.cuotas > 1)).forEach((d) => {
         const r = res[d.ventaId] = res[d.ventaId] || { porAbonar: false, fechaAbono: fecha, abonadoEl: '' };

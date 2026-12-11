@@ -1986,3 +1986,16 @@ test("en línea: cada guardado deja un sello que las otras pantallas consultan c
   assert.notEqual(ahora, antes);
   assert.match(ahora, /\|admin@gsprime\.cl$/);
 });
+
+test("caja reabierta: su TUU ya pasado sigue por abonar (no suma al saldo antes de que llegue)", () => {
+  const s = createServer();
+  const caja = s.ok("abrirCaja", { fecha: "2026-11-08" }).result;
+  s.ok("guardarTicket", { cajaId: caja.id, cliente: "Ana", lineas: [{ categoria: "Singles", monto: 8000 }], pagos: [{ medio: "debito", monto: 8000 }] });
+  s.ok("cerrarCaja", { id: caja.id });
+  const venta = (d) => d.ventas.find(v => v.tuuAbono);
+  assert.equal(venta(s.ok("bootstrap").data).tuuAbono.porAbonar, true);
+  s.ok("reabrirCaja", { id: caja.id });
+  const v = venta(s.ok("bootstrap").data);
+  assert.ok(v, "sigue con su estado de abono");
+  assert.equal(v.tuuAbono.porAbonar, true);
+});
