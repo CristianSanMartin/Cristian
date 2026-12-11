@@ -7,11 +7,23 @@
  * datos para que el cliente se refresque sin otra llamada.
  */
 
+/**
+ * Ícono de la pestaña del navegador. Apps Script solo acepta un enlace público a una imagen
+ * (no una imagen incrustada): por defecto, el círculo GS del logo guardado en el repositorio.
+ * Para usar otro, crea la propiedad del script FAVICON_URL con el enlace (terminado en .png).
+ */
+const FAVICON_URL = 'https://raw.githubusercontent.com/CristianSanMartin/Cristian/claude/erp-proyecto-profesional-sexsdd/erp/assets/favicon.png';
+
 function doGet() {
-  return HtmlService.createTemplateFromFile('client/index')
+  const html = HtmlService.createTemplateFromFile('client/index')
     .evaluate()
     .setTitle('GS Prime · ERP')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  try {
+    const propia = PropertiesService.getScriptProperties().getProperty('FAVICON_URL');
+    html.setFaviconUrl(propia || FAVICON_URL);
+  } catch (e) { console.error('No se pudo poner el ícono de la pestaña: ' + e); }
+  return html;
 }
 
 /** Inserta el contenido de otro archivo HTML del proyecto (usado desde las plantillas). */
