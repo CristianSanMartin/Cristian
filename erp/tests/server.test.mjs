@@ -1999,3 +1999,28 @@ test("caja reabierta: su TUU ya pasado sigue por abonar (no suma al saldo antes 
   assert.ok(v, "sigue con su estado de abono");
   assert.equal(v.tuuAbono.porAbonar, true);
 });
+
+test("torneo: corregir el valor de la inscripción (800 → 8000) corrige sus tickets en la caja", () => {
+  const s = createServer();
+  const t = s.ok("crearTorneo", { nombre: "Liga", fecha: "2026-10-28", formato: "Liga", inscripcion: 800,
+    jugadores: [{ popId: "1", nombre: "Ana Uno", lugar: 1 }, { popId: "2", nombre: "Beto Dos", lugar: 2 }, { popId: "3", nombre: "Caro Tres", lugar: 3 }] }).result;
+  const tickets = () => s.ok("bootstrap").data.cajas.find(c => c.fecha === "2026-10-28").tickets.filter(x => x.estado === "abierto");
+  const de = (nombre) => tickets().find(x => x.cliente === nombre);
+  // Ana ya pagó con débito; Beto sumó una bebida y sigue pendiente
+  const a = de("Ana Uno");
+  s.ok("guardarTicket", { ...a, pagos: [{ medio: "debito", monto: 800 }] });
+  const b = de("Beto Dos");
+  s.ok("guardarTicket", { ...b, lineas: b.lineas.concat([{ categoria: "Bazar", descripcion: "Bebida", monto: 1200 }]), pagos: [{ medio: "pendiente", monto: 2000 }] });
+  const r = s.ok("editarTorneo", { id: t.id, nombre: "Liga", formato: "Liga", inscripcion: 8000 }).result;
+  assert.equal(r.tickets, 3);
+  assert.deepEqual(de("Ana Uno").pagos, [{ medio: "debito", monto: 8000 }]);
+  assert.equal(de("Beto Dos").total, 9200);
+  assert.deepEqual(de("Beto Dos").pagos, [{ medio: "pendiente", monto: 9200 }]);
+  assert.equal(de("Caro Tres").total, 8000);
+  const tor = s.ok("bootstrap").data.torneos.find(x => x.id === t.id);
+  assert.equal(tor.inscripcion, 8000);
+  assert.equal(tor.resultado.inscripciones, 24000);
+  // Con la caja cerrada ya no se puede: hay que volver a abrir los tickets
+  s.ok("cerrarCaja", { id: tor.cajaId });
+  assert.match(errorDe(s.call("editarTorneo", { id: t.id, nombre: "Liga", formato: "Liga", inscripcion: 5000 })), /ya pasaron a Ventas/);
+});

@@ -432,9 +432,10 @@
       submitLabel: 'Guardar',
       fields: () => '<div class="form-grid"><div class="form-field"><label>Nombre *</label><input name="nombre" maxlength="80" value="' + esc(t.nombre) + '"></div>' +
         '<div class="form-field"><label>Formato *</label><input name="formato" value="' + esc(t.formato) + '"></div>' +
+        '<div class="form-field"><label>Inscripción *</label><input name="inscripcion" type="number" min="1" step="1" value="' + esc(t.inscripcion) + '"></div>' +
         '<div class="form-field full"><label>Notas</label><input name="notas" maxlength="300" value="' + esc(t.notas || '') + '"></div></div>' +
-        '<p class="hint">El valor de la inscripción de cada jugador se cambia en su ticket de la caja.</p>',
-      onSubmit: (v) => GS.mutate('editarTorneo', Object.assign({ id: id }, v), 'Torneo actualizado'),
+        '<p class="hint">Si cambias la inscripción, los tickets de la caja con el valor anterior se corrigen solos (también su pago). Un descuento a un jugador en particular se hace en su ticket.</p>',
+      onSubmit: (v) => GS.mutate('editarTorneo', Object.assign({ id: id }, v), (r) => 'Torneo actualizado' + (r.tickets ? ' · ' + r.tickets + (r.tickets === 1 ? ' ticket corregido' : ' tickets corregidos') + ' en la caja' : '')),
     });
   };
   GS.actions.eliminarTorneo = (id) => {

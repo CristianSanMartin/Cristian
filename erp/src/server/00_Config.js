@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.57.2',
+  version: '2.58.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };

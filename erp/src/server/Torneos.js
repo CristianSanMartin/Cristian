@@ -101,9 +101,53 @@ const Torneos = {
     };
     if (p.categoria !== undefined) datos.categoria = Torneos._datosStory(p).categoria;
     if (p.temporada !== undefined) datos.temporada = Torneos._datosStory(p).temporada;
+    let tickets = 0;
+    if (p.inscripcion !== undefined && p.inscripcion !== '' && Number(p.inscripcion) !== Number(t.inscripcion)) {
+      datos.inscripcion = Util.entero(p.inscripcion, 'El valor de la inscripción', { requerido: true, min: 1 });
+      tickets = Torneos._cambiarInscripcion(t, datos.inscripcion, user);
+    }
     const nuevo = Db.update('Torneos', t.id, Object.assign(datos, Util.sello(user)));
     Audit.log(user, 'editar', 'Torneo', t.id, Audit.diff(t, nuevo));
-    return { id: t.id };
+    return { id: t.id, tickets: tickets };
+  },
+
+  /**
+   * Corrige el valor de la inscripción (ej. se escribió 800 en vez de 8000): cada ticket abierto con la
+   * inscripción al valor anterior pasa al nuevo. El pago se ajusta solo: si el ticket tiene un único pago,
+   * ese pago; si no, lo pendiente (o la diferencia queda pendiente, para cobrarla en la caja).
+   * Si alguna inscripción ya pasó a Ventas (caja cerrada), primero hay que reabrir la caja y "Volver a abrir" ese ticket.
+   */
+  _cambiarInscripcion(t, nueva, user) {
+    const anterior = Number(t.inscripcion) || 0;
+    const jugadores = Db.all('Torneo_Jugadores').filter((j) => j.torneoId === t.id);
+    const ids = {};
+    jugadores.forEach((j) => { ids[j.id] = true; });
+    const pasados = jugadores.filter((j) => Torneos._pasado(j.id));
+    if (pasados.length) throw new AppError('Las inscripciones de ' + pasados.map((j) => j.nombre).join(', ') + ' ya pasaron a Ventas (caja cerrada): reabre la caja del torneo y usa "Volver a abrir" en esos tickets antes de cambiar el valor.');
+    const vistos = {};
+    let n = 0;
+    jugadores.forEach((j) => {
+      const tk = Torneos._ticketDe(j.id);
+      if (!tk || vistos[tk.id]) return;
+      vistos[tk.id] = true;
+      let dif = 0;
+      const lineas = tk.lineas.map((l) => {
+        if (!l.tj || !ids[l.tj] || Number(l.monto) !== anterior) return l;
+        dif += nueva - anterior;
+        return Object.assign({}, l, { monto: nueva, precio: nueva });
+      });
+      if (!dif) return;
+      let pagos = tk.pagos.map((g) => Object.assign({}, g));
+      const pend = pagos.find((g) => g.medio === 'pendiente');
+      if (pagos.length === 1) pagos[0].monto += dif;
+      else if (pend && pend.monto + dif >= 0) pend.monto += dif;
+      else if (dif > 0) pagos.push({ medio: 'pendiente', monto: dif });
+      else throw new AppError('El ticket ' + tk.id + ' tiene varios pagos: corrige la inscripción editando el ticket en la caja.');
+      pagos = pagos.filter((g) => g.monto > 0);
+      Cajas.guardarTicket(Object.assign({}, tk, { lineas: lineas, pagos: pagos }), user);
+      n++;
+    });
+    return n;
   },
 
   /** Ticket abierto (de una caja abierta) que tiene la línea del jugador, con la línea. */
