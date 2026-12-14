@@ -732,8 +732,16 @@ test("torneos: subir el .tdf, cuadrar clientes, cobrar juntos en la caja, premio
     await modal(page).locator('button[type="submit"]').click();
     await toast(page, /participación guardados/);
     assert.match(await page.locator(".detalle-row").textContent(), /Sobres de participación\s*3 × \$1\.500\s*\$4\.500/);
-    await page.locator(".detalle-row [data-juez]").fill("10000");
-    await page.click('.detalle-row [data-action="guardarJuez"]');
+    // Pago al juez: por defecto por participante ($700 × 3 del .tdf), editable; aquí, monto fijo en efectivo
+    await page.click('.detalle-row [data-action="pagoJuez"]');
+    assert.equal(await modal(page).locator('select[name="forma"]').inputValue(), "jugador");
+    assert.equal(await modal(page).locator('input[name="monto"]').inputValue(), "2100");
+    await modal(page).locator('input[name="porJugador"]').fill("1000");
+    assert.equal(await modal(page).locator('input[name="monto"]').inputValue(), "3000");
+    await modal(page).locator('select[name="forma"]').selectOption("fijo");
+    await modal(page).locator('input[name="monto"]').fill("10000");
+    await modal(page).locator('input[name="juez"]').fill("Juez Prueba");
+    await modal(page).locator('button[type="submit"]').click();
     await toast(page, /Pago al juez registrado/);
     assert.match(await page.locator(".detalle-row").textContent(), /Juez−\$10\.000.*Chill 01-11.*\$10\.000/s);
 

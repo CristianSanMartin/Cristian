@@ -222,24 +222,36 @@ const Torneos = {
   },
 
   /** Pago al juez (variable, en efectivo): un egreso en la caja del torneo. Monto 0 = sin pago. */
+  /**
+   * Pago al juez. p: { id, monto, juez (nombre), forma ('jugador' | 'fijo'), porJugador, pago ('efectivo' | 'deuda'), notas }.
+   * Efectivo: un egreso en la caja del torneo. Deuda: queda "por pagar" al juez (como las compras a clientes en abonos).
+   */
   guardarJuez(p, user) {
     const t = Torneos.requerir(p.id);
     const monto = Util.entero(p.monto, 'El pago al juez', { min: 0 });
+    const forma = p.forma ? Util.opcion(p.forma, 'La forma de pago al juez', ['jugador', 'fijo']) : (t.juezForma || 'fijo');
+    const porJugador = p.porJugador === undefined || p.porJugador === '' ? (t.juezPorJugador || JUEZ_POR_JUGADOR) : Util.entero(p.porJugador, 'El pago por participante', { min: 0 });
+    const pago = p.pago ? Util.opcion(p.pago, 'El pago', ['efectivo', 'deuda']) : 'efectivo';
+    const nombre = Util.texto(p.juez !== undefined ? p.juez : t.juezNombre, 'El juez', { max: 120 });
+    if (monto && pago === 'deuda' && !nombre) throw new AppError('Para dejar el pago como deuda, elige al juez.');
     const actual = t.juezTicket ? Db.get('Caja_Tickets', t.juezTicket) : null;
     if (actual && actual.estado === 'pasado') throw new AppError('El pago al juez ya pasó a Finanzas (caja cerrada). Para cambiarlo, reabre la caja del ' + t.fecha + ' o edítalo en Finanzas.');
     const vivo = actual && actual.estado === 'abierto' ? actual : null;
+    // La deuda se crea, actualiza o quita según corresponda.
+    const deuda = ComprasClientes.deudaJuez(t, t.juezDeuda, nombre, pago === 'deuda' ? monto : 0, user);
     let ticket = '';
-    if (monto) {
+    if (monto && pago === 'efectivo') {
       Cajas.requerirAbierta(t.cajaId);
       const nota = Util.texto(p.notas, 'El detalle', { max: 100 });
       ticket = Cajas.guardarTicket({
         id: vivo ? vivo.id : '', cajaId: t.cajaId, tipo: 'egreso', cuenta: 'caja', notas: 'Torneo ' + t.id,
-        lineas: [{ categoria: 'juez_torneo', descripcion: (t.nombre + (nota ? ' · ' + nota : '')).slice(0, 120), monto: monto }],
+        lineas: [{ categoria: 'juez_torneo', descripcion: (t.nombre + (nombre ? ' · ' + nombre : '') + (nota ? ' · ' + nota : '')).slice(0, 120), monto: monto }],
       }, user).id;
     } else if (vivo) Cajas.anularTicket({ id: vivo.id }, user);
-    Db.update('Torneos', t.id, Object.assign({ juez: monto, juezTicket: ticket }, Util.sello(user)));
-    Audit.log(user, 'juez', 'Torneo', t.id, { monto: monto, ticket: ticket });
-    return { id: t.id, ticket: ticket };
+    Db.update('Torneos', t.id, Object.assign({ juez: monto, juezTicket: ticket, juezNombre: nombre, juezForma: forma, juezPorJugador: porJugador,
+      juezPago: monto ? pago : '', juezDeuda: deuda }, Util.sello(user)));
+    Audit.log(user, 'juez', 'Torneo', t.id, { monto: monto, juez: nombre, pago: pago, ticket: ticket, deuda: deuda });
+    return { id: t.id, ticket: ticket, deuda: deuda };
   },
 
   /**
@@ -379,6 +391,7 @@ const Torneos = {
       throw new AppError('El ticket ' + tk.id + ' tiene otras cosas además de inscripciones de este torneo: quítalas primero en la caja.');
     });
     if (juez && juez.estado === 'abierto') Cajas.anularTicket({ id: juez.id }, user);
+    if (t.juezDeuda) ComprasClientes.deudaJuez(t, t.juezDeuda, '', 0, user);   // la deuda con el juez (si no tiene abonos)
     Db.all('Salidas').filter((x) => x.torneoId === t.id && !x.anulada).forEach((x) => Salidas.anular({ id: x.id }, user));
     jugadores.forEach((j) => Db.remove('Torneo_Jugadores', j.id));
     Db.remove('Torneos', t.id);

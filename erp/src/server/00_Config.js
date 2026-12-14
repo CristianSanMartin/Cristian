@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.58.2',
+  version: '2.59.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -220,6 +220,9 @@ const SCHEMA = {
       fondo: 's', oscurecer: 'n',
       // Nombre de la liga en la Story (Liga The Chill, Liga GS Prime u otro que se agregue).
       nombreStory: 's',
+      // Pago al juez: quién es, cómo se calcula (fijo o por jugador, $700 por defecto) y si se pagó en efectivo
+      // en la caja o quedó como deuda por pagar (Compras_Clientes CCL-0001).
+      juezNombre: 's', juezForma: 's', juezPorJugador: 'n', juezPago: 's', juezDeuda: 's',
       // Colores de las posiciones en la Story ('' = GS Prime, 'navidad', 'playa').
       tema: 's',
     }, AUDIT_COLS),
@@ -265,7 +268,8 @@ const SCHEMA = {
    */
   Compras_Clientes: {
     key: 'id',
-    cols: Object.assign({ id: 's', fecha: 'd', clienteId: 's', cliente: 's', total: 'n', detalle: 's', notas: 's', anulada: 'b' }, AUDIT_COLS),
+    // tipo: '' = compra de singles; 'juez' = pago al juez de un torneo que quedó como deuda.
+    cols: Object.assign({ id: 's', fecha: 'd', clienteId: 's', cliente: 's', total: 'n', detalle: 's', notas: 's', anulada: 'b', tipo: 's' }, AUDIT_COLS),
   },
   /** Fondos para la Story IG (FON-0001): imagen 1080 × 1920 en Drive ("drive:<id>"). */
   Story_Fondos: {
@@ -310,6 +314,8 @@ const POKEMON_INICIALES = ['Archeops', 'Charizard', 'Dragapult', 'Dusknoir', 'Ga
 const PRECIO_SOBRE_SUELTO = 6000;
 /** Precio torneo de un sobre de participación (se entrega uno a cada jugador). */
 const PRECIO_SOBRE_PARTICIPACION = 1500;
+/** Pago al juez por participante (cuando se calcula por la cantidad de jugadores del .tdf). */
+const JUEZ_POR_JUGADOR = 700;
 
 /** Ventas por monto (sin unidades del inventario). Torneo = ingreso por servicio. */
 const CATEGORIAS_VENTA = ['Singles', 'Torneo', 'Sobres sueltos', 'Bazar', 'Accesorios', 'Ajuste', 'Otro'];

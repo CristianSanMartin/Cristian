@@ -366,9 +366,9 @@
       // Juez y premios
       '<div class="panel"><div class="panel-head"><h3>Juez y premios</h3></div><div class="panel-body">' +
         '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 12px;"><span class="cell-strong nowrap">Pago al juez</span>' +
-        (op && t.juezEstado !== 'pasado' ? '<input class="qty-input price-input" style="width:110px" type="number" min="0" step="1" data-juez="' + esc(t.id) + '" value="' + esc(t.juez || '') + '" placeholder="Efectivo">' +
-          '<button class="btn small secondary" data-action="guardarJuez" data-id="' + esc(t.id) + '">Guardar</button>' : '<strong>' + fmt.money(t.juez) + '</strong>') +
-        '<span class="cell-dim">' + (t.juezEstado === 'pasado' ? 'ya en Finanzas' : t.juez ? 'egreso en la caja del ' + fmt.date(t.fecha) : '') + '</span></div>' +
+          '<strong>' + (t.juez ? fmt.money(t.juez) : '—') + '</strong>' +
+          '<span class="cell-dim">' + juezResumen(t) + '</span>' +
+          (op && t.juezEstado !== 'pasado' ? '<button class="btn small secondary" data-action="pagoJuez" data-id="' + esc(t.id) + '">' + GS.icon('edit') + (t.juez ? 'Cambiar' : 'Registrar') + '</button>' : '') + '</div>' +
         (t.premios.length || t.sobres ? '<div class="mini-scroll"><table class="mini-table premios-torneo"><thead><tr><th>Premio</th><th class="right">Cant.</th><th class="right">Precio torneo</th><th></th></tr></thead><tbody>' +
           premiosAgrupados(t).map((x) => '<tr><td><div class="cell-strong">' + esc(x.producto) + '</div><div class="cell-dim">' + esc(x.notas) + '</div></td>' +
             '<td class="cell-num right">' + (op ? cantPremio(t.id + '|' + x.ids.join(','), x.cantidad, (stockAhora()[x.productoId] || 0) > 0) : x.cantidad) + '</td>' +
@@ -405,9 +405,58 @@
   const jugadorDe = (id) => { for (const t of torneos()) { const j = t.jugadores.find((x) => x.id === id); if (j) return j; } return null; };
 
   GS.actions.irCajaTorneo = (cajaId) => { GS.filters('caja', { caja: '', tab: 'caja' }).caja = cajaId; GS.filters('caja', { caja: '', tab: 'caja' }).tab = 'caja'; GS.go('caja'); };
-  GS.actions.guardarJuez = (id) => {
-    const inp = document.querySelector('[data-juez="' + CSS.escape(id) + '"]');
-    GS.mutate('juezTorneo', { id: id, monto: inp ? inp.value : 0 }, (r) => (r.ticket ? 'Pago al juez registrado en la caja (' + r.ticket + ')' : 'Pago al juez quitado')).catch((e) => GS.toast(e.message, true));
+  /** Quién, cómo se calculó y cómo se paga el juez (bajo el monto). */
+  function juezResumen(t) {
+    if (!t.juez) return '';
+    const n = t.jugadores.length;
+    const calc = t.juezForma === 'jugador' ? n + ' × ' + fmt.money(t.juezPorJugador || data().catalogos.juezPorJugador) + (t.juez !== n * (t.juezPorJugador || 0) ? ' (ajustado)' : '') : 'monto fijo';
+    const deuda = t.juezDeuda ? (data().comprasClientes || []).find((x) => x.id === t.juezDeuda) : null;
+    const pago = t.juezPago === 'deuda'
+      ? 'queda como deuda' + (deuda ? (deuda.saldo > 0 ? ' · debe ' + fmt.money(deuda.saldo) : ' · pagada') + ' (' + deuda.id + ')' : '')
+      : t.juezEstado === 'pasado' ? 'efectivo · ya en Finanzas' : 'efectivo · egreso en la caja del ' + fmt.date(t.fecha);
+    return [t.juezNombre, calc, pago].filter(Boolean).map(esc).join(' · ');
+  }
+
+  // Pago al juez: monto fijo o por participante del .tdf ($700 c/u por defecto, editable), juez y efectivo o deuda.
+  GS.actions.pagoJuez = (id) => {
+    const t = torneoDe(id);
+    const n = t.jugadores.length;
+    const base = data().catalogos.juezPorJugador;
+    const forma0 = t.juez ? (t.juezForma || 'fijo') : 'jugador';
+    const por0 = t.juezPorJugador || base;
+    const clientes = data().clientes.map((c) => '<option value="' + esc(c.nombre) + '">').join('');
+    GS.formModal({
+      title: 'Pago al juez · ' + t.nombre,
+      submitLabel: 'Guardar',
+      fields: () => '<div class="form-grid">' +
+        '<div class="form-field full"><label>Juez</label><input name="juez" list="juez-clientes" autocomplete="off" value="' + esc(t.juezNombre || '') + '" placeholder="Nombre del juez"><datalist id="juez-clientes">' + clientes + '</datalist></div>' +
+        '<div class="form-field"><label>Forma</label><select name="forma">' + GS.options([{ value: 'jugador', label: 'Por participante (' + n + ' en el .tdf)' }, { value: 'fijo', label: 'Monto fijo' }], forma0) + '</select></div>' +
+        '<div class="form-field" data-juez-por><label>Por participante</label><input name="porJugador" type="number" min="0" step="1" value="' + esc(por0) + '"></div>' +
+        '<div class="form-field"><label>Monto a pagar *</label><input name="monto" type="number" min="0" step="1" value="' + esc(t.juez || (forma0 === 'jugador' ? n * por0 : '')) + '"></div>' +
+        '<div class="form-field"><label>Pago</label><select name="pago">' + GS.options([{ value: 'efectivo', label: 'Efectivo (egreso en la caja)' }, { value: 'deuda', label: 'Queda como deuda (por pagar)' }], t.juezPago || 'efectivo') + '</select></div></div>' +
+        '<p class="hint" data-juez-hint></p>' +
+        (t.juez ? '<div class="btn-row"><button type="button" class="btn small ghost text-danger" data-juez-quitar>Quitar pago al juez</button></div>' : ''),
+      onMount: (form) => {
+        const el = form.elements;
+        let manual = !!t.juez && t.juezForma === 'jugador' && t.juez !== n * por0;   // monto ajustado a mano
+        const sync = () => {
+          const porP = el.forma.value === 'jugador';
+          form.querySelector('[data-juez-por]').hidden = !porP;
+          if (porP && !manual) el.monto.value = n * (Number(el.porJugador.value) || 0);
+          form.querySelector('[data-juez-hint]').textContent = (porP ? n + ' participantes × ' + fmt.money(Number(el.porJugador.value) || 0) + ' = ' + fmt.money(n * (Number(el.porJugador.value) || 0)) + (manual ? ' · monto ajustado a mano' : '') + '. ' : '') +
+            (el.pago.value === 'deuda' ? 'Queda en el Dashboard → "Por pagar a clientes", para abonarle después.' : 'Sale en efectivo de la caja del ' + fmt.date(t.fecha) + '.');
+        };
+        el.monto.addEventListener('input', () => { manual = true; sync(); });
+        el.porJugador.addEventListener('input', () => { manual = false; sync(); });
+        el.forma.addEventListener('change', () => { manual = false; sync(); });
+        el.pago.addEventListener('change', sync);
+        const quitar = form.querySelector('[data-juez-quitar]');
+        if (quitar) quitar.addEventListener('click', () => GS.mutate('juezTorneo', { id: id, monto: 0 }, 'Pago al juez quitado').then(() => GS.closeModals()).catch((e) => GS.toast(e.message, true)));
+        sync();
+      },
+      onSubmit: (v) => GS.mutate('juezTorneo', { id: id, juez: v.juez, forma: v.forma, porJugador: v.porJugador, monto: v.monto || 0, pago: v.pago },
+        (r) => (r.ticket ? 'Pago al juez registrado en la caja (' + r.ticket + ')' : r.deuda ? 'Pago al juez como deuda por pagar (' + r.deuda + ')' : 'Pago al juez quitado')),
+    });
   };
   GS.actions.sinCostoJugador = (id) => GS.mutate('cobroJugador', { id: id, sinCosto: true }, 'Sin costo: se quitó su inscripción de la caja').catch((e) => GS.toast(e.message, true));
   GS.actions.cobrarJugador = (id) => GS.mutate('cobroJugador', { id: id, sinCosto: false }, 'Inscripción pendiente en la caja').catch((e) => GS.toast(e.message, true));

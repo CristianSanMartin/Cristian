@@ -17,10 +17,11 @@ const ComprasClientes = {
   },
 
   _abono(x, monto, p, user) {
+    const juez = x.tipo === 'juez';
     return Finanzas.guardar({
-      fecha: p.fecha, tipo: 'egreso', categoria: 'compra', subcategoria: ('Singles · ' + x.cliente).slice(0, 120), monto: monto,
+      fecha: p.fecha, tipo: 'egreso', categoria: juez ? 'torneo' : 'compra', subcategoria: ((juez ? 'Juez · ' : 'Singles · ') + x.cliente).slice(0, 120), monto: monto,
       cuenta: p.cuenta ? Util.opcion(p.cuenta, 'La cuenta', ['caja', 'banco']) : 'caja', referencia: x.id,
-      notas: ('Abono compra ' + x.id + (x.detalle ? ' · ' + x.detalle : '') + (p.notas ? ' · ' + p.notas : '')).slice(0, 300),
+      notas: ((juez ? 'Abono pago juez ' : 'Abono compra ') + x.id + (x.detalle ? ' · ' + x.detalle : '') + (p.notas ? ' · ' + p.notas : '')).slice(0, 300),
     }, user);
   },
 
@@ -42,6 +43,34 @@ const ComprasClientes = {
     return { id: x.id, cliente: cliente, debe: total - abono };
   },
 
+  /**
+   * Deuda con el juez de un torneo (se le paga después, en abonos). Crea la deuda o la actualiza;
+   * total 0 = quitarla (solo si aún no tiene abonos). Devuelve el id ('' si se quitó).
+   */
+  deudaJuez(t, actualId, nombre, total, user) {
+    const actual = actualId ? Db.get('Compras_Clientes', actualId) : null;
+    const vivo = actual && !actual.anulada ? actual : null;
+    const abonado = vivo ? ComprasClientes._abonos(vivo.id).reduce((s, m) => s + m.monto, 0) : 0;
+    if (!total) {
+      if (!vivo) return '';
+      if (abonado) throw new AppError('La deuda con el juez (' + vivo.id + ') ya tiene abonos por ' + abonado + ': no se puede quitar.');
+      Db.update('Compras_Clientes', vivo.id, Object.assign({ anulada: true }, Util.sello(user)));
+      return '';
+    }
+    const clienteId = Clientes.resolver({ cliente: nombre }, user);
+    const cliente = clienteId ? Clientes.requerir(clienteId).nombre : nombre;
+    if (total < abonado) throw new AppError('Al juez ya se le abonaron ' + abonado + ': el pago no puede ser menor.');
+    const datos = { fecha: t.fecha, clienteId: clienteId, cliente: cliente, total: total, detalle: ('Juez · ' + t.nombre).slice(0, 120), tipo: 'juez' };
+    if (vivo) {
+      Db.update('Compras_Clientes', vivo.id, Object.assign(datos, Util.sello(user)));
+      return vivo.id;
+    }
+    const x = Object.assign({ id: Util.siguienteId('CCL', 4), notas: 'Torneo ' + t.id, anulada: false }, datos, Util.sello(user, true));
+    Db.insert('Compras_Clientes', x);
+    Audit.log(user, 'crear', 'Deuda juez', x.id, { cliente: cliente, total: total, torneo: t.id });
+    return x.id;
+  },
+
   /** p: { id, monto, fecha, cuenta, notas } */
   abonar(p, user) {
     const x = ComprasClientes.requerir(p.id);
@@ -60,7 +89,7 @@ const ComprasClientes = {
     return Db.all('Compras_Clientes').filter((x) => !x.anulada).map((x) => {
       const ab = (abonos[x.id] || []).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
       const abonado = ab.reduce((t, m) => t + m.monto, 0);
-      return { id: x.id, fecha: x.fecha, clienteId: x.clienteId, cliente: x.cliente, total: x.total, detalle: x.detalle, notas: x.notas, abonos: ab, abonado: abonado, saldo: x.total - abonado };
+      return { id: x.id, tipo: x.tipo || '', fecha: x.fecha, clienteId: x.clienteId, cliente: x.cliente, total: x.total, detalle: x.detalle, notas: x.notas, abonos: ab, abonado: abonado, saldo: x.total - abonado };
     }).sort((a, b) => (b.saldo > 0) - (a.saldo > 0) || String(a.fecha).localeCompare(String(b.fecha)));
   },
 };

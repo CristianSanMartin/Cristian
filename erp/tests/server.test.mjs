@@ -2024,3 +2024,37 @@ test("torneo: corregir el valor de la inscripción (800 → 8000) corrige sus ti
   s.ok("cerrarCaja", { id: tor.cajaId });
   assert.match(errorDe(s.call("editarTorneo", { id: t.id, nombre: "Liga", formato: "Liga", inscripcion: 5000 })), /ya pasaron a Ventas/);
 });
+
+test("pago al juez: por participante o fijo, en efectivo (caja) o como deuda por pagar al juez", () => {
+  const s = createServer();
+  const t = s.ok("crearTorneo", { nombre: "Liga", fecha: "2026-10-28", formato: "Liga", inscripcion: 5000,
+    jugadores: [{ popId: "1", nombre: "Ana Uno", lugar: 1 }, { popId: "2", nombre: "Beto Dos", lugar: 2 }] }).result;
+  const tor = () => s.ok("bootstrap").data.torneos.find(x => x.id === t.id);
+  // Deuda: requiere juez; queda en Por pagar a clientes, sin ticket en la caja
+  assert.match(errorDe(s.call("juezTorneo", { id: t.id, monto: 1400, forma: "jugador", pago: "deuda" })), /elige al juez/);
+  let r = s.ok("juezTorneo", { id: t.id, monto: 1400, forma: "jugador", porJugador: 700, pago: "deuda", juez: "Juez Pérez" }).result;
+  assert.ok(r.deuda && !r.ticket);
+  let d = s.ok("bootstrap").data;
+  const ccl = d.comprasClientes.find(x => x.id === r.deuda);
+  assert.deepEqual([ccl.tipo, ccl.cliente, ccl.total, ccl.saldo], ["juez", "Juez Pérez", 1400, 1400]);
+  assert.ok(d.clientes.some(c => c.nombre === "Juez Pérez"), "el juez queda como cliente");
+  assert.deepEqual([tor().juez, tor().juezForma, tor().juezPorJugador, tor().juezPago], [1400, "jugador", 700, "deuda"]);
+  // Abonarle: egreso de Finanzas categoría torneo (juez)
+  s.ok("abonarCompraCliente", { id: r.deuda, monto: 400, cuenta: "caja" });
+  const mov = s.ok("bootstrap").data.movimientos.find(m => m.referencia === r.deuda);
+  assert.deepEqual([mov.categoria, mov.subcategoria, mov.monto], ["torneo", "Juez · Juez Pérez", 400]);
+  assert.match(errorDe(s.call("juezTorneo", { id: t.id, monto: 300, pago: "deuda", juez: "Juez Pérez" })), /ya se le abonaron/);
+  // Sube el monto: la misma deuda se actualiza
+  assert.equal(s.ok("juezTorneo", { id: t.id, monto: 2000, forma: "fijo", pago: "deuda", juez: "Juez Pérez" }).result.deuda, r.deuda);
+  assert.equal(s.ok("bootstrap").data.comprasClientes.find(x => x.id === r.deuda).saldo, 1600);
+  // Otro torneo en efectivo: egreso en la caja, sin deuda
+  const t2 = s.ok("crearTorneo", { nombre: "Liga 2", fecha: "2026-10-28", formato: "Liga", inscripcion: 5000, jugadores: [{ popId: "1", nombre: "Ana Uno", lugar: 1 }] }).result;
+  r = s.ok("juezTorneo", { id: t2.id, monto: 700, forma: "jugador", pago: "efectivo", juez: "Juez Pérez" }).result;
+  assert.ok(r.ticket && !r.deuda);
+  // Cambiar de deuda a efectivo con la deuda sin abonos: la deuda se anula
+  const t3 = s.ok("crearTorneo", { nombre: "Liga 3", fecha: "2026-10-28", formato: "Liga", inscripcion: 5000, jugadores: [{ popId: "1", nombre: "Ana Uno", lugar: 1 }] }).result;
+  const dd = s.ok("juezTorneo", { id: t3.id, monto: 700, pago: "deuda", juez: "Otro Juez" }).result.deuda;
+  r = s.ok("juezTorneo", { id: t3.id, monto: 700, pago: "efectivo", juez: "Otro Juez" }).result;
+  assert.ok(r.ticket && !r.deuda);
+  assert.ok(!s.ok("bootstrap").data.comprasClientes.some(x => x.id === dd), "deuda anulada");
+});
