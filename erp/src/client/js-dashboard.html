@@ -9,6 +9,41 @@
 
   const kpi = (label, value, sub, cls) => GS.kpi(label, value, sub, { grande: true, cls: cls });
 
+  /**
+   * Calculadora rápida para cuadrar: muestra el saldo disponible (y con lo en espera de la caja abierta),
+   * uno escribe lo real (efectivo + banco) y ve la diferencia. No guarda nada.
+   */
+  GS.actions.calcSaldo = () => {
+    const r = GS.resumenDinero();
+    const a = r.abierta;
+    const espera = a ? a.efectivo + a.banco : 0;
+    const fila = (l, v, extra) => '<div class="field-row" style="justify-content:space-between;"><span>' + l + '</span><strong' + (extra || '') + '>' + v + '</strong></div>';
+    GS.formModal({
+      title: 'Cuadrar saldo',
+      submitLabel: 'Listo',
+      fields: () => '<div class="panel" style="padding:10px 12px;">' +
+        fila('Saldo disponible', fmt.money(r.saldo)) +
+        '<div class="cell-dim" style="margin:-2px 0 6px;">efectivo ' + fmt.money(r.caja) + ' · banco ' + fmt.money(r.banco) + '</div>' +
+        (espera ? fila('+ En espera (caja abierta)', fmt.money(espera)) + fila('Saldo con la caja abierta', fmt.money(r.saldo + espera)) : '') + '</div>' +
+        '<div class="form-grid" style="margin-top:10px;">' +
+        '<div class="form-field"><label>Efectivo contado</label><input name="efectivo" type="number" step="1" placeholder="0" autofocus></div>' +
+        '<div class="form-field"><label>Banco (cartola)</label><input name="banco" type="number" step="1" placeholder="0"></div></div>' +
+        '<div class="panel" style="padding:10px 12px;margin-top:6px;" data-calc-res></div>' +
+        '<p class="hint">Solo para calcular: no se guarda nada.</p>',
+      onMount: (form) => {
+        const calc = () => {
+          const real = (Number(form.elements.efectivo.value) || 0) + (Number(form.elements.banco.value) || 0);
+          const dif = (base) => { const d = real - base; return '<span class="' + (d === 0 ? 'text-success' : 'text-danger') + '">' + (d > 0 ? '+' : '') + fmt.money(d) + (d === 0 ? ' ✓ cuadra' : d > 0 ? ' (sobra)' : ' (falta)') + '</span>'; };
+          form.querySelector('[data-calc-res]').innerHTML = fila('Real', fmt.money(real)) + fila('Diferencia con el saldo', dif(r.saldo)) +
+            (espera ? fila('Diferencia con la caja abierta', dif(r.saldo + espera)) : '');
+        };
+        form.addEventListener('input', calc);
+        calc();
+      },
+      onSubmit: () => {},
+    });
+  };
+
   // Dinero: saldo de Finanzas por cuenta, lo que TUU aún no abona, cuotas y deudas de clientes.
   function dinero() {
     const r = GS.resumenDinero();
@@ -24,7 +59,7 @@
     const neg = (n) => (n < 0 ? 'text-danger' : '');
     return '<div class="dash-titulo"><h3>Dinero</h3></div>' +
       '<div class="kpi-grid dinero">' +
-      kpi('Saldo disponible', '<span class="' + (neg(r.saldo) || 'text-success') + '">' + fmt.money(r.saldo) + '</span>', 'Ingresos − egresos registrados' + (a && (a.efectivo || a.banco) ? ' · <span class="text-gold" title="Efectivo y transferencias de la caja abierta: se suman al cerrarla">' + (a.efectivo + a.banco >= 0 ? '+ ' : '− ') + fmt.money(Math.abs(a.efectivo + a.banco)) + ' en espera (caja abierta)</span>' : '')) +
+      '<div class="kpi-clic" data-action="calcSaldo" title="Calculadora: compara el saldo con lo real">' + kpi('Saldo disponible', '<span class="' + (neg(r.saldo) || 'text-success') + '">' + fmt.money(r.saldo) + '</span>', 'Ingresos − egresos registrados' + (a && (a.efectivo || a.banco) ? ' · <span class="text-gold" title="Efectivo y transferencias de la caja abierta: se suman al cerrarla">' + (a.efectivo + a.banco >= 0 ? '+ ' : '− ') + fmt.money(Math.abs(a.efectivo + a.banco)) + ' en espera (caja abierta)</span>' : '')) + '</div>' +
       '<div class="kpi-clic" data-action="verPorAbonar" title="Ver pagos con tarjeta que TUU aún no abona">' + kpi('Por abonar (TUU)', fmt.money(t.neto), (t.dias ? t.dias + (t.dias === 1 ? ' día de caja' : ' días de caja') : 'Ventas al día') + (t.cuotas ? ' · + ' + fmt.money(t.cuotas) + ' en cuotas' : '') + (t.atrasados ? ' · <span class="text-danger">' + t.atrasados + ' atrasado' + (t.atrasados === 1 ? '' : 's') + '</span>' : '') + ' · ' + (verAbonar ? 'ocultar ▴' : 'ver ▾')) + '</div>' +
       '<div class="kpi-clic" data-action="verPorPagar" title="Ver facturas pendientes de pago">' + kpi('Facturas por pagar', '<span class="' + (r.porPagar ? 'text-danger' : '') + '">' + fmt.money(r.porPagar) + '</span>', (r.nPorPagar
         ? r.nPorPagar + (r.nPorPagar === 1 ? ' factura de compra' : ' facturas de compra') + ' · la más antigua del ' + fmt.date(r.pagarDesde)

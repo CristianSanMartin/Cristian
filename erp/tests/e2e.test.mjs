@@ -1674,3 +1674,24 @@ test("compras: al pinchar un producto de la factura se ven sus unidades vendidas
     await browser.close();
   }
 });
+
+test("dashboard: calculadora para cuadrar el saldo disponible con lo real", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    const saldo = await page.evaluate(() => GS.resumenDinero().saldo);
+    await page.click('[data-action="calcSaldo"]');
+    await modal(page).locator('input[name="efectivo"]').fill("1000");
+    await modal(page).locator('input[name="banco"]').fill(String(saldo - 1000 - 500));
+    const res = await modal(page).locator("[data-calc-res]").textContent();
+    assert.match(res, /−\$500|-\$500/);
+    assert.match(res, /falta/);
+    await modal(page).locator('input[name="banco"]').fill(String(saldo - 1000));
+    assert.match(await modal(page).locator("[data-calc-res]").textContent(), /cuadra/);
+    await modal(page).locator('[type="submit"]').click();
+    await cerrado(page);
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});
