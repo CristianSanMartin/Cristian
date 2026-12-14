@@ -1653,3 +1653,24 @@ test("rol vendedor: caja, inventario, torneos y clientes, sin costos ni finanzas
     await browser.close();
   }
 });
+
+test("compras: al pinchar un producto de la factura se ven sus unidades vendidas y la ganancia", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    await page.click('[data-nav="compras"]');
+    await page.locator('#cp-tbody tr[data-action="verCompra"]').first().click();
+    const linea = page.locator('#cp-tbody tr[data-action="verLineaCompra"]').first();
+    await linea.click();
+    const det = page.locator('#cp-tbody .detalle-row .detalle-row').first();
+    await det.waitFor();
+    assert.match(await det.textContent(), /Ganancia/);
+    assert.match(await det.textContent(), /Cliente/);
+    assert.equal(await det.locator("[data-sel-unidad]").count(), 0, "solo para mirar");
+    await page.locator('#cp-tbody tr[data-action="verLineaCompra"]').first().click();
+    assert.equal(await page.locator('#cp-tbody .detalle-row .detalle-row').count(), 0, "se vuelve a plegar");
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});

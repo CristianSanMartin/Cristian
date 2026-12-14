@@ -57,14 +57,19 @@
   };
 
   GS.detalleCompra = (c) => detalleCompra(c);   // también se despliega desde Finanzas
+  // Productos de una factura desplegados: el detalle de sus unidades (ventas y ganancia), como en Inventario.
+  const lineasAbiertas = new Set();
+  GS.actions.verLineaCompra = (id) => { if (lineasAbiertas.has(id)) lineasAbiertas.delete(id); else lineasAbiertas.add(id); GS.render(); };
   function detalleCompra(c) {
     const admin = GS.puede('admin');
-    const fila = (l) => '<tr><td>' + GS.thumb(l.imagen) + '</td><td class="cell-strong">' + esc(l.productoNombre) + ' ' + GS.langPill(l.idioma) +
+    const cols = 6 + (admin ? 1 : 0);
+    const fila = (l) => '<tr class="fila-compra' + (lineasAbiertas.has(l.id) ? ' abierta' : '') + '" data-action="verLineaCompra" data-id="' + esc(l.id) + '" title="Ver el detalle de las ventas de este producto"><td>' + GS.thumb(l.imagen) + '</td><td class="cell-strong">' + esc(l.productoNombre) + ' ' + GS.langPill(l.idioma) +
       '<div class="cell-dim">' + esc(l.preventaId) + (l.edicion ? ' · ' + esc(l.edicion) : '') + '</div></td>' +
       '<td class="cell-num right">' + fmt.num(l.cantidad) + '</td><td class="cell-num right">' + fmt.cost(l.costoNeto) + '</td>' +
       '<td class="cell-num right">' + fmt.money(l.netoLinea) + '</td>' +
       '<td class="cell-num right cell-strong">' + fmt.cost(l.costo) + '</td>' +
-      (admin ? '<td><div class="row-actions">' + GS.iconBtn('quitarLineaCompra', l.id, 'trash', 'Quitar este producto de la factura', 'danger') + '</div></td>' : '') + '</tr>';
+      (admin ? '<td><div class="row-actions">' + GS.iconBtn('quitarLineaCompra', l.id, 'trash', 'Quitar este producto de la factura', 'danger') + '</div></td>' : '') + '</tr>' +
+      (lineasAbiertas.has(l.id) && l.unidadesVendidas ? '<tr class="detalle-row"><td colspan="' + cols + '">' + detalleProducto({ lotes: [l], cantidad: l.cantidad }, { soloVer: true }) + '</td></tr>' : '');
     const extra = admin ? 1 : 0;
     const total = (l, v, cls) => '<tr class="' + (cls || '') + '"><td colspan="4" class="right">' + l + '</td><td class="cell-num right">' + v + '</td><td class="col-inv" colspan="' + (1 + extra) + '"></td></tr>';
     // Como la factura de Asmodee: el despacho es una fila más cuando se cobra.
@@ -531,7 +536,8 @@
   GS.tablaRegistrar('inventario', { filas: buscadasInv, columnas: colsInv, alCambiar: () => GS.views.inventario.update() });
 
   /** Unidades del producto, una por fila: primero las más antiguas; en cada compra, las vendidas primero. */
-  function detalleProducto(r) {
+  function detalleProducto(r, opts) {
+    const soloVer = !!(opts && opts.soloVer);   // desde Compras: solo mirar (sin marcar unidades para vender)
     const iva = 1 + data().app.iva;
     const m = (v) => '<td class="cell-num right">' + fmt.money(v) + '</td>';
     const filas = [];
@@ -544,7 +550,7 @@
         const reservada = !u && i - l.unidadesVendidas.length <= (l.reservado || 0);
         const transito = !u && l.transito > 0;
         const clave = l.id + '|' + i;
-        const marcable = !u && !reservada && !transito && GS.puede('operador');
+        const marcable = !soloVer && !u && !reservada && !transito && GS.puede('operador');
         const precio = u ? u.precio : l.precioVenta;
         filas.push('<tr' + (u ? '' : ' class="unidad-libre' + (selUnidades.has(clave) ? ' row-selected' : '') + '"') + '>' +
           '<td>' + (marcable ? '<input type="checkbox" class="row-check" data-sel-unidad="' + esc(clave) + '"' + (selUnidades.has(clave) ? ' checked' : '') + ' aria-label="Seleccionar unidad ' + n + '">' : '') + '</td>' +
@@ -563,7 +569,7 @@
     return '<div class="detalle-compra"><table class="data-table"><thead><tr><th></th><th class="right">N°</th><th>Estado</th><th>OC</th><th>Cliente</th>' +
       '<th class="right">Valor unitario</th><th class="right">Costo</th><th class="right">Crédito fiscal</th><th class="right">$ Venta</th><th class="right">Neto</th>' +
       '<th class="right">Débito fiscal</th><th class="right">Pago SII</th><th class="right">Ganancia</th></tr></thead><tbody>' + filas.join('') + '</tbody></table>' +
-      '<p class="table-note">Marca las unidades disponibles que vas a vender y presiona "Agregar a la venta". Las vendidas muestran el precio real de su venta; las disponibles, el precio de venta actual.</p></div>';
+      '<p class="table-note">' + (soloVer ? '' : 'Marca las unidades disponibles que vas a vender y presiona "Agregar a la venta". ') + 'Las vendidas muestran el precio real de su venta; las disponibles, el precio de venta actual.</p></div>';
   }
 
   GS.views.inventario = {
