@@ -609,8 +609,17 @@
   // (o se confirma solo al subir el informe de abonos).
   // Al cerrar se guarda el saldo disponible que queda (el de ahora + el efectivo y las transferencias de esta caja,
   // que estaban en espera): el respaldo del cierre para compararlo con lo real (pestaña Cierres).
-  GS.actions.cerrarCaja = (id) => GS.mutate('cerrarCaja', { id: id, depositoTuu: '', saldoCierre: Math.round(GS.resumenDinero().saldo + enEspera(cajas().find((x) => x.id === id))) }, (res) => 'Caja cerrada: ' + res.ventas + ' ventas y ' + res.movimientos + ' movimientos creados')
-    .catch((e) => GS.toast(e.message, true));
+  // Mientras se cierra (puede tardar), el botón muestra "Gestionando cierre…" y no se puede volver a pulsar.
+  let cerrando = false;
+  GS.actions.cerrarCaja = (id) => {
+    if (cerrando) return;
+    cerrando = true;
+    const btn = document.querySelector('[data-action="cerrarCaja"][data-id="' + CSS.escape(id) + '"]');
+    if (btn) { btn.disabled = true; btn.classList.add('procesando'); btn.innerHTML = '<span class="spin-mini" aria-hidden="true"></span>Gestionando cierre…'; }
+    return GS.mutate('cerrarCaja', { id: id, depositoTuu: '', saldoCierre: Math.round(GS.resumenDinero().saldo + enEspera(cajas().find((x) => x.id === id))) }, (res) => 'Caja cerrada: ' + res.ventas + ' ventas y ' + res.movimientos + ' movimientos creados')
+      .catch((e) => { GS.toast(e.message, true); GS.render(); })
+      .finally(() => { cerrando = false; });
+  };
 
   GS.actions.reabrirCaja = (id) => {
     const c = cajas().find((x) => x.id === id);

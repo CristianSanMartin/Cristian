@@ -1703,3 +1703,25 @@ test("dashboard: calculadora para cuadrar el saldo disponible con lo real", { sk
     await browser.close();
   }
 });
+
+test("caja: al cerrar, el botón muestra 'Gestionando cierre…' mientras trabaja", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
+    const errores = [];
+    page.on("pageerror", (e) => errores.push(e.message));
+    await page.goto("file://" + PREVIEW + "?delay=1200&user=admin%40gsprime.cl");
+    await page.waitForSelector("#app:not(.hidden)");
+    await page.click('[data-nav="caja"]');
+    if (await page.locator('[data-action="abrirCaja"]').count()) { await page.click('[data-action="abrirCaja"]'); }
+    const btn = page.locator('[data-action="cerrarCaja"]').first();
+    await btn.waitFor();
+    await btn.click();
+    await page.waitForFunction(() => /Gestionando cierre/.test(document.querySelector('[data-action="cerrarCaja"]')?.textContent || ""));
+    assert.equal(await page.locator('[data-action="cerrarCaja"]').first().isDisabled(), true);
+    await page.waitForFunction(() => !document.querySelector('[data-action="cerrarCaja"]') || !/Gestionando/.test(document.querySelector('[data-action="cerrarCaja"]').textContent), null, { timeout: 15000 });
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});
