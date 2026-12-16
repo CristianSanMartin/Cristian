@@ -433,7 +433,7 @@
         '<div class="form-field"><label>Forma</label><select name="forma">' + GS.options([{ value: 'jugador', label: 'Por participante (' + n + ' en el .tdf)' }, { value: 'fijo', label: 'Monto fijo' }], forma0) + '</select></div>' +
         '<div class="form-field" data-juez-por><label>Por participante</label><input name="porJugador" type="number" min="0" step="1" value="' + esc(por0) + '"></div>' +
         '<div class="form-field"><label>Monto a pagar *</label><input name="monto" type="number" min="0" step="1" value="' + esc(t.juez || (forma0 === 'jugador' ? n * por0 : '')) + '"></div>' +
-        '<div class="form-field"><label>Pago</label><select name="pago">' + GS.options([{ value: 'efectivo', label: 'Efectivo (egreso en la caja)' }, { value: 'deuda', label: 'Queda como deuda (por pagar)' }], t.juezPago || 'efectivo') + '</select></div></div>' +
+        '<div class="form-field"><label>Pago</label><select name="pago">' + GS.options([{ value: 'efectivo', label: 'Efectivo (egreso en la caja)' }, { value: 'deuda', label: 'Queda como deuda (por pagar)' }], t.juezPago || 'deuda') + '</select></div></div>' +
         '<p class="hint" data-juez-hint></p>' +
         (t.juez ? '<div class="btn-row"><button type="button" class="btn small ghost text-danger" data-juez-quitar>Quitar pago al juez</button></div>' : ''),
       onMount: (form) => {

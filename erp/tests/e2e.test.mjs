@@ -741,6 +741,8 @@ test("torneos: subir el .tdf, cuadrar clientes, cobrar juntos en la caja, premio
     await modal(page).locator('select[name="forma"]').selectOption("fijo");
     await modal(page).locator('input[name="monto"]').fill("10000");
     await modal(page).locator('input[name="juez"]').fill("Juez Prueba");
+    assert.equal(await modal(page).locator('select[name="pago"]').inputValue(), "deuda", "por defecto queda como deuda");
+    await modal(page).locator('select[name="pago"]').selectOption("efectivo");
     await modal(page).locator('button[type="submit"]').click();
     await toast(page, /Pago al juez registrado/);
     assert.match(await page.locator(".detalle-row").textContent(), /Juez−\$10\.000.*Chill 01-11.*\$10\.000/s);
