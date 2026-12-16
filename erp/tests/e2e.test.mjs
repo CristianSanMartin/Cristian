@@ -1352,7 +1352,14 @@ test("Finanzas → Créditos: registrar el crédito con su calendario, pagar una
     assert.match(await page.locator("#fin-cuerpo tbody tr").first().textContent(), /Pagada/);
     // Dashboard: próxima cuota (la 2).
     await page.click('[data-nav="dashboard"]');
-    assert.match(await page.locator('[data-action="irCreditos"]').textContent(), /Próxima cuota crédito\$790\.000.*05-02-2031.*cuota 2 de 4/s);
+    assert.match(await page.locator('[data-action="verCuotas"]').textContent(), /Próxima cuota crédito\$790\.000.*05-02-2031.*cuota 2 de 4.*ver ▾/s);
+    // Se despliega la lista de cuotas pendientes (2, 3 y 4) con el botón a Finanzas
+    await page.click('[data-action="verCuotas"]');
+    const panel = page.locator(".panel", { hasText: "Cuotas de crédito" });
+    assert.equal(await panel.locator("tbody tr").count(), 3);
+    assert.match(await panel.textContent(), /Banco Ejemplo.*2 de 4.*05-02-2031.*\$790\.000/s);
+    await panel.locator('[data-action="irCreditos"]').click();
+    assert.equal(await page.locator("#topbar-title").textContent(), "Finanzas");
     assert.deepEqual(errores, []);
   } finally {
     await browser.close();

@@ -519,6 +519,30 @@
     const prox = creditosVigentes().filter((c) => c.proxima).map((c) => Object.assign({ credito: c }, c.proxima)).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
     return prox[0] || null;
   };
+  /** Cuotas pendientes de los créditos vigentes (de la más cercana a la más lejana), para el Dashboard. */
+  GS.tablaCuotasCredito = (opts) => {
+    const hoy = data().hoy;
+    const op = GS.puede('operador');
+    const max = (opts && opts.max) || 12;
+    const lista = [];
+    creditosVigentes().forEach((c) => c.cuotas.filter((q) => q.estado !== 'pagada').forEach((q) => lista.push({ c: c, q: q })));
+    lista.sort((a, b) => String(a.q.fecha).localeCompare(String(b.q.fecha)));
+    if (!lista.length) return GS.empty('Sin cuotas pendientes', 'Los créditos vigentes están al día.', 'finanzas');
+    const dias = (f) => Math.round((new Date(f + 'T12:00:00Z') - new Date(hoy + 'T12:00:00Z')) / 86400000);
+    const total = lista.reduce((s, x) => s + x.q.total, 0);
+    return '<div class="table-wrap"><table class="data-table"><thead><tr><th>Crédito</th><th class="right">Cuota</th><th>Vencimiento</th><th class="right">Monto</th><th class="right">Capital</th><th>Estado</th><th></th></tr></thead><tbody>' +
+      lista.slice(0, max).map(({ c, q }) => {
+        const d = dias(q.fecha);
+        return '<tr><td><div class="cell-strong">' + esc(c.banco) + '</div><div class="cell-dim">' + esc(c.id) + '</div></td>' +
+          '<td class="cell-num right">' + q.numero + ' <span class="cell-dim">de ' + c.cuotas.length + '</span></td>' +
+          '<td class="nowrap">' + fmt.date(q.fecha) + '<div class="cell-dim ' + (d < 0 ? 'text-danger' : d <= 7 ? 'text-gold' : '') + '">' + (d < 0 ? 'hace ' + -d + ' días' : d === 0 ? 'hoy' : 'en ' + d + ' días') + '</div></td>' +
+          '<td class="cell-num right"><strong class="' + (d < 0 ? 'text-danger' : '') + '">' + fmt.money(q.total) + '</strong></td><td class="cell-num right">' + fmt.money(q.capital) + '</td>' +
+          '<td>' + (d < 0 ? '<span class="badge st-cancelada">Atrasada</span>' : '<span class="badge st-pedido">Pendiente</span>') + '</td>' +
+          '<td>' + (op ? '<button class="btn small secondary" data-action="pagarCuotaCredito" data-id="' + esc(q.id) + '">Pagar</button>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      '<p class="table-note">' + lista.length + (lista.length === 1 ? ' cuota pendiente' : ' cuotas pendientes') + ' · ' + fmt.money(total) + ' en total' + (lista.length > max ? ' · se muestran las ' + max + ' más cercanas' : '') + '.</p>';
+  };
+
   function vistaCreditos() {
     const lista = data().creditos || [];
     const admin = GS.puede('admin');
