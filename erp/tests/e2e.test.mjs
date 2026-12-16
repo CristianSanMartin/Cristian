@@ -1593,6 +1593,12 @@ test("caja: compra de singles en abonos y Por pagar a clientes en el Dashboard",
     const k = page.locator('[data-action="verComprasClientes"]');
     assert.equal((await k.locator(".kpi-value").textContent()).trim(), "$25.000");
     await k.click();
+    // Link a su pestaña propia en Finanzas, con la misma lista
+    await page.click('[data-action="irPagarClientes"]');
+    assert.match(await page.locator(".tab.active").textContent(), /Por pagar a clientes.*\$25\.000/);
+    assert.equal(await page.locator('#fin-cuerpo [data-action="abonarCompraCliente"]').count(), 1);
+    await page.click('[data-nav="dashboard"]');
+    if (!(await page.locator('[data-action="abonarCompraCliente"]').count())) await page.click('[data-action="verComprasClientes"]');
     await page.click('[data-action="abonarCompraCliente"]');
     await modal(page).locator('[name="monto"]').fill("25000");
     await modal(page).locator('button[type="submit"]').click();

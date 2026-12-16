@@ -678,7 +678,7 @@
         '<div class="page-head"><div><h1>Finanzas</h1><p>Resumen mensual del negocio y libro de movimientos: aportes, gastos, pagos al SII y compras por monto.</p></div>' +
         '<div class="btn-row"><div class="select-input"><select data-filter="finanzas.anio" aria-label="Año">' + GS.options(anios(), f.anio) + '</select></div>' +
         (GS.puede('operador') ? '<button class="btn" data-action="nuevoMovimiento">' + GS.icon('plus', 2.4) + 'Nuevo movimiento</button>' : '') + '</div></div>' +
-        '<div class="tabs">' + tab('movimientos', 'Movimientos') + tab('cobrar', 'Cuentas por cobrar' + (GS.cuentasPorCobrar().length ? ' <span class="pill soon">' + fmt.money(GS.cuentasPorCobrar().reduce((t, x) => t + x.total, 0)) + '</span>' : '')) + tab('creditos', 'Créditos' + (creditosVigentes().length ? ' <span class="pill soon">' + fmt.money(creditosVigentes().reduce((t, x) => t + x.porPagar, 0)) + '</span>' : '')) + tab('prestamos', 'Préstamos por pagar' + (prestamosPorPagar() ? ' <span class="pill soon">' + fmt.money(prestamosPorPagar()) + '</span>' : '')) + tab('resumen', 'Resumen mensual') + '</div>' +
+        '<div class="tabs">' + tab('movimientos', 'Movimientos') + tab('cobrar', 'Cuentas por cobrar' + (GS.cuentasPorCobrar().length ? ' <span class="pill soon">' + fmt.money(GS.cuentasPorCobrar().reduce((t, x) => t + x.total, 0)) + '</span>' : '')) + tab('creditos', 'Créditos' + (creditosVigentes().length ? ' <span class="pill soon">' + fmt.money(creditosVigentes().reduce((t, x) => t + x.porPagar, 0)) + '</span>' : '')) + tab('pagarClientes', 'Por pagar a clientes' + (GS.comprasClientes().some((x) => x.saldo > 0) ? ' <span class="pill soon">' + fmt.money(GS.comprasClientes().reduce((t, x) => t + Math.max(0, x.saldo), 0)) + '</span>' : '')) + tab('prestamos', 'Préstamos por pagar' + (prestamosPorPagar() ? ' <span class="pill soon">' + fmt.money(prestamosPorPagar()) + '</span>' : '')) + tab('resumen', 'Resumen mensual') + '</div>' +
         '<div id="fin-cuerpo"></div>';
       this.update();
     },
@@ -731,6 +731,8 @@
       }
       if (f.tab === 'cobrar') { cuerpo.innerHTML = GS.tablaPorCobrar(); return; }
       if (f.tab === 'prestamos') { cuerpo.innerHTML = GS.tablaPrestamos(); return; }
+      // Lo que se les debe a clientes: compras de singles en abonos y pagos a jueces que quedaron como deuda.
+      if (f.tab === 'pagarClientes') { cuerpo.innerHTML = GS.comprasClientes().length ? GS.tablaComprasClientes() : GS.empty('Nada por pagar', 'Aquí aparecen las compras a clientes en abonos y los pagos a jueces que quedan como deuda.', 'finanzas'); return; }
       if (f.tab === 'creditos') { cuerpo.innerHTML = vistaCreditos(); return; }
       const r = resumen(anio);
       const total = (fila) => fila.valores.reduce((t, x) => t + x, 0);
