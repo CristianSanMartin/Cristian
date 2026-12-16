@@ -368,7 +368,7 @@
         '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 12px;"><span class="cell-strong nowrap">Pago al juez</span>' +
           '<strong>' + (t.juez ? fmt.money(t.juez) : '—') + '</strong>' +
           '<span class="cell-dim">' + juezResumen(t) + '</span>' +
-          (op && t.juezEstado !== 'pasado' ? '<button class="btn small secondary" data-action="pagoJuez" data-id="' + esc(t.id) + '">' + GS.icon('edit') + (t.juez ? 'Cambiar' : 'Registrar') + '</button>' : '') + '</div>' +
+          (op ? '<button class="btn small secondary" data-action="pagoJuez" data-id="' + esc(t.id) + '">' + GS.icon('edit') + (t.juez ? 'Cambiar' : 'Registrar') + '</button>' : '') + '</div>' +
         (t.premios.length || t.sobres ? '<div class="mini-scroll"><table class="mini-table premios-torneo"><thead><tr><th>Premio</th><th class="right">Cant.</th><th class="right">Precio torneo</th><th></th></tr></thead><tbody>' +
           premiosAgrupados(t).map((x) => '<tr><td><div class="cell-strong">' + esc(x.producto) + '</div><div class="cell-dim">' + esc(x.notas) + '</div></td>' +
             '<td class="cell-num right">' + (op ? cantPremio(t.id + '|' + x.ids.join(','), x.cantidad, (stockAhora()[x.productoId] || 0) > 0) : x.cantidad) + '</td>' +
@@ -413,7 +413,7 @@
     const deuda = t.juezDeuda ? (data().comprasClientes || []).find((x) => x.id === t.juezDeuda) : null;
     const pago = t.juezPago === 'deuda'
       ? 'queda como deuda' + (deuda ? (deuda.saldo > 0 ? ' · debe ' + fmt.money(deuda.saldo) : ' · pagada') + ' (' + deuda.id + ')' : '')
-      : t.juezEstado === 'pasado' ? 'efectivo · ya en Finanzas' : 'efectivo · egreso en la caja del ' + fmt.date(t.fecha);
+      : t.juezEstado === 'pasado' || t.juezMov ? 'efectivo · ya en Finanzas' : 'efectivo · egreso en la caja del ' + fmt.date(t.fecha);
     return [t.juezNombre, calc, pago].filter(Boolean).map(esc).join(' · ');
   }
 
@@ -455,7 +455,7 @@
         sync();
       },
       onSubmit: (v) => GS.mutate('juezTorneo', { id: id, juez: v.juez, forma: v.forma, porJugador: v.porJugador, monto: v.monto || 0, pago: v.pago },
-        (r) => (r.ticket ? 'Pago al juez registrado en la caja (' + r.ticket + ')' : r.deuda ? 'Pago al juez como deuda por pagar (' + r.deuda + ')' : 'Pago al juez quitado')),
+        (r) => (r.ticket ? 'Pago al juez registrado en la caja (' + r.ticket + ')' : r.movimiento ? 'Pago al juez registrado en Finanzas (' + r.movimiento + ')' : r.deuda ? 'Pago al juez como deuda por pagar (' + r.deuda + ')' : 'Pago al juez quitado')),
     });
   };
   GS.actions.sinCostoJugador = (id) => GS.mutate('cobroJugador', { id: id, sinCosto: true }, 'Sin costo: se quitó su inscripción de la caja').catch((e) => GS.toast(e.message, true));

@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.59.4',
+  version: '2.59.5',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -223,6 +223,8 @@ const SCHEMA = {
       // Pago al juez: quién es, cómo se calcula (fijo o por jugador, $700 por defecto) y si se pagó en efectivo
       // en la caja o quedó como deuda por pagar (Compras_Clientes CCL-0001).
       juezNombre: 's', juezForma: 's', juezPorJugador: 'n', juezPago: 's', juezDeuda: 's',
+      // Pago en efectivo registrado directo en Finanzas (cuando se corrige con la caja del torneo ya cerrada).
+      juezMov: 's',
       // Colores de las posiciones en la Story ('' = GS Prime, 'navidad', 'playa').
       tema: 's',
     }, AUDIT_COLS),

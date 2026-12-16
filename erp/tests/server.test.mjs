@@ -1731,7 +1731,20 @@ test("torneos: jugadores del .tdf → tickets pendientes en la caja, cobrar junt
   assert.ok(t.jugadores.every(j => !j.ventaId || /^TOR-/.test(j.ventaId)));
   assert.equal(d.ventas.find(v => v.id === t.jugadores[2].ventaId).saldo, 8000);
   assert.ok(d.movimientos.some(m => m.categoria === "torneo" && m.monto === 15000));
-  assert.match(errorDe(s.call("juezTorneo", { id: t.id, monto: 20000 })), /ya pasó a Finanzas/);
+  // Con la caja cerrada el pago al juez igual se corrige: su egreso se anula y se vuelve a registrar.
+  const mov15 = d.movimientos.find(m => m.categoria === "torneo" && m.monto === 15000);
+  let rj = s.ok("juezTorneo", { id: t.id, monto: 20000, pago: "efectivo", juez: "Juez X" }).result;
+  assert.ok(rj.movimiento && !rj.ticket);
+  d = s.ok("bootstrap").data;
+  assert.equal(d.movimientos.find(m => m.id === mov15.id).anulado, true);
+  assert.deepEqual([d.movimientos.find(m => m.id === rj.movimiento).monto, d.movimientos.find(m => m.id === rj.movimiento).cuenta], [20000, "caja"]);
+  // Y se puede dejar como deuda (por pagar a fin de mes): el egreso se anula y aparece en Por pagar a clientes
+  const movE = rj.movimiento;
+  rj = s.ok("juezTorneo", { id: t.id, monto: 20000, pago: "deuda", juez: "Juez X" }).result;
+  d = s.ok("bootstrap").data;
+  assert.equal(d.movimientos.find(m => m.id === movE).anulado, true);
+  assert.equal(d.comprasClientes.find(x => x.id === rj.deuda).saldo, 20000);
+  assert.ok(!d.movimientos.some(m => !m.anulado && m.categoria === "torneo" && /Juez/.test(m.subcategoria)), "sin egreso hasta que se le pague");
   assert.match(errorDe(s.call("eliminarTorneo", { id: t.id })), /no se puede eliminar/);
 });
 

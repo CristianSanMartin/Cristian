@@ -235,12 +235,25 @@ const Torneos = {
     const nombre = Util.texto(p.juez !== undefined ? p.juez : t.juezNombre, 'El juez', { max: 120 });
     if (monto && pago === 'deuda' && !nombre) throw new AppError('Para dejar el pago como deuda, elige al juez.');
     const actual = t.juezTicket ? Db.get('Caja_Tickets', t.juezTicket) : null;
-    if (actual && actual.estado === 'pasado') throw new AppError('El pago al juez ya pasó a Finanzas (caja cerrada). Para cambiarlo, reabre la caja del ' + t.fecha + ' o edítalo en Finanzas.');
+    const pasado = actual && actual.estado === 'pasado' ? actual : null;
     const vivo = actual && actual.estado === 'abierto' ? actual : null;
+    const cajaAbierta = (Db.get('Cajas', t.cajaId) || {}).estado === 'abierta';
     // La deuda se crea, actualiza o quita según corresponda.
     const deuda = ComprasClientes.deudaJuez(t, t.juezDeuda, nombre, pago === 'deuda' ? monto : 0, user);
+    // Lo pagado en efectivo que ya está en Finanzas (caja cerrada) se deshace: su egreso queda anulado y
+    // se vuelve a registrar con lo nuevo. Así el pago se puede corregir siempre, sin reabrir la caja.
+    const movVivo = t.juezMov ? Db.get('Finanzas', t.juezMov) : null;
+    if (movVivo && !movVivo.anulado) Finanzas.anular({ id: movVivo.id }, user);
+    if (pasado) {
+      Db.all('Finanzas').filter((m) => !m.anulado && m.referencia === pasado.id).forEach((m) => Finanzas.anular({ id: m.id }, user));
+      Db.update('Caja_Tickets', pasado.id, Object.assign({ estado: 'anulado', notas: ('Pago juez corregido · ' + (pasado.notas || '')).slice(0, 300) }, Util.sello(user)));
+    }
     let ticket = '';
-    if (monto && pago === 'efectivo') {
+    let mov = '';
+    if (monto && pago === 'efectivo' && !cajaAbierta) {
+      mov = Finanzas.guardar({ fecha: t.fecha, tipo: 'egreso', categoria: 'torneo', subcategoria: ('Juez · ' + (nombre || t.nombre)).slice(0, 120), monto: monto,
+        cuenta: 'caja', referencia: t.id, notas: ('Pago juez · ' + t.nombre).slice(0, 300) }, user).id;
+    } else if (monto && pago === 'efectivo') {
       Cajas.requerirAbierta(t.cajaId);
       const nota = Util.texto(p.notas, 'El detalle', { max: 100 });
       ticket = Cajas.guardarTicket({
@@ -249,9 +262,9 @@ const Torneos = {
       }, user).id;
     } else if (vivo) Cajas.anularTicket({ id: vivo.id }, user);
     Db.update('Torneos', t.id, Object.assign({ juez: monto, juezTicket: ticket, juezNombre: nombre, juezForma: forma, juezPorJugador: porJugador,
-      juezPago: monto ? pago : '', juezDeuda: deuda }, Util.sello(user)));
-    Audit.log(user, 'juez', 'Torneo', t.id, { monto: monto, juez: nombre, pago: pago, ticket: ticket, deuda: deuda });
-    return { id: t.id, ticket: ticket, deuda: deuda };
+      juezPago: monto ? pago : '', juezDeuda: deuda, juezMov: mov }, Util.sello(user)));
+    Audit.log(user, 'juez', 'Torneo', t.id, { monto: monto, juez: nombre, pago: pago, ticket: ticket, deuda: deuda, movimiento: mov });
+    return { id: t.id, ticket: ticket, deuda: deuda, movimiento: mov };
   },
 
   /**
