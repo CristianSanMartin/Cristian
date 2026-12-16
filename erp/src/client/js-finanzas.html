@@ -846,19 +846,45 @@
   /* ---------- compras a clientes por pagar (singles comprados en abonos) ---------- */
 
   GS.comprasClientes = () => data().comprasClientes || [];
+  // Lo que se les debe a clientes, consolidado por cliente (como Cuentas por cobrar): al pinchar, el detalle de cada deuda.
+  const abiertosCcl = new Set();
+  GS.actions.verDeudaCcl = (clave) => { if (abiertosCcl.has(clave)) abiertosCcl.delete(clave); else abiertosCcl.add(clave); GS.render(); };
   GS.tablaComprasClientes = () => {
     const lista = GS.comprasClientes();
     if (!lista.length) return GS.empty('Sin compras por pagar', 'En la caja, "Compra / gasto" → Compra de singles → "Pagar en abonos".', 'finanzas');
     const op = GS.puede('operador');
     const debe = lista.reduce((t, x) => t + x.saldo, 0);
-    return '<div class="table-wrap"><table class="data-table" style="min-width:0"><thead><tr><th>Cliente</th><th>Fecha</th><th>Detalle</th><th class="right">Comprado</th><th class="right">Abonado</th><th class="right">Por pagar</th><th></th></tr></thead><tbody>' +
-      lista.map((x) => '<tr class="' + (x.saldo ? '' : 'row-muted') + '"><td class="cell-strong">' + esc(x.cliente) + '<div class="cell-dim">' + esc(x.id) + '</div></td><td class="nowrap">' + fmt.date(x.fecha) + '</td>' +
-        '<td class="cell-dim">' + esc(x.detalle || '—') + (x.abonos.length ? '<div>' + x.abonos.map((a) => fmt.date(a.fecha) + ' ' + fmt.money(a.monto)).join(' · ') + '</div>' : '') + '</td>' +
-        '<td class="cell-num right">' + fmt.money(x.total) + '</td><td class="cell-num right">' + (x.abonado ? '−' + fmt.money(x.abonado) : '—') + '</td>' +
-        '<td class="cell-num right"><strong class="' + (x.saldo ? 'text-danger' : 'muted') + '">' + (x.saldo ? fmt.money(x.saldo) : 'Pagado') + '</strong></td>' +
-        '<td>' + (op && x.saldo ? '<button class="btn small secondary" data-action="abonarCompraCliente" data-id="' + esc(x.id) + '">Abonar</button>' : '') + '</td></tr>').join('') +
-      '</tbody><tfoot><tr><td colspan="5" class="right">Total por pagar</td><td class="cell-num right"><strong>' + fmt.money(debe) + '</strong></td><td></td></tr></tfoot></table></div>' +
-      '<p class="table-note">Singles comprados a clientes que se pagan en abonos. Cada abono queda en Finanzas como "Compra · Singles · cliente" el día que se paga.</p>';
+    const grupos = [];
+    const porClave = {};
+    lista.forEach((x) => {
+      const clave = x.clienteId || 'n:' + GS.norm(x.cliente);
+      let g = porClave[clave];
+      if (!g) { g = porClave[clave] = { clave: clave, cliente: x.cliente, deudas: [], total: 0, abonado: 0, saldo: 0, desde: '' }; grupos.push(g); }
+      g.deudas.push(x); g.total += x.total; g.abonado += x.abonado; g.saldo += x.saldo;
+      if (x.saldo > 0 && (!g.desde || x.fecha < g.desde)) g.desde = x.fecha;
+    });
+    grupos.sort((a, b) => (b.saldo > 0) - (a.saldo > 0) || String(a.desde || '9').localeCompare(String(b.desde || '9')) || b.saldo - a.saldo);
+    const btn = (x) => (op && x.saldo ? '<button class="btn small secondary" data-action="abonarCompraCliente" data-id="' + esc(x.id) + '">Abonar</button>' : '');
+    return '<div class="table-wrap"><table class="data-table" style="min-width:0"><thead><tr><th></th><th>Cliente</th><th class="right">Deudas</th><th>Debe desde</th><th class="right">Comprado</th><th class="right">Abonado</th><th class="right">Por pagar</th><th></th></tr></thead><tbody>' +
+      grupos.map((g) => {
+        const open = abiertosCcl.has(g.clave);
+        const vivas = g.deudas.filter((x) => x.saldo > 0);
+        return '<tr class="fila-compra' + (open ? ' abierta' : '') + (g.saldo ? '' : ' row-muted') + '" data-action="verDeudaCcl" data-id="' + esc(g.clave) + '"><td><span class="chev">' + (open ? '▾' : '▸') + '</span></td>' +
+          '<td class="cell-strong">' + esc(g.cliente) + '</td><td class="cell-num right">' + g.deudas.length + '</td>' +
+          '<td class="nowrap">' + (g.desde ? fmt.date(g.desde) : '—') + '</td>' +
+          '<td class="cell-num right">' + fmt.money(g.total) + '</td><td class="cell-num right">' + (g.abonado ? '−' + fmt.money(g.abonado) : '—') + '</td>' +
+          '<td class="cell-num right"><strong class="' + (g.saldo ? 'text-danger' : 'muted') + '">' + (g.saldo ? fmt.money(g.saldo) : 'Pagado') + '</strong></td>' +
+          // Con una sola deuda pendiente se abona desde aquí; con varias, cada una en su detalle.
+          '<td>' + (vivas.length === 1 ? btn(vivas[0]) : vivas.length > 1 ? '<span class="cell-dim">abonar en el detalle</span>' : '') + '</td></tr>' +
+          (open ? '<tr class="detalle-row"><td colspan="8"><div class="detalle-compra"><table class="mini-table"><thead><tr><th>Deuda</th><th>Fecha</th><th>Detalle</th><th class="right">Comprado</th><th class="right">Abonado</th><th class="right">Por pagar</th><th></th></tr></thead><tbody>' +
+            g.deudas.map((x) => '<tr class="' + (x.saldo ? '' : 'row-muted') + '"><td class="cell-strong">' + esc(x.id) + (x.tipo === 'juez' ? ' <span class="badge st-pedido">Juez</span>' : '') + '</td><td class="nowrap">' + fmt.date(x.fecha) + '</td>' +
+              '<td class="cell-dim">' + esc(x.detalle || '—') + (x.abonos.length ? '<div>' + x.abonos.map((a) => fmt.date(a.fecha) + ' ' + fmt.money(a.monto)).join(' · ') + '</div>' : '') + '</td>' +
+              '<td class="cell-num right">' + fmt.money(x.total) + '</td><td class="cell-num right">' + (x.abonado ? '−' + fmt.money(x.abonado) : '—') + '</td>' +
+              '<td class="cell-num right"><strong class="' + (x.saldo ? 'text-danger' : 'muted') + '">' + (x.saldo ? fmt.money(x.saldo) : 'Pagado') + '</strong></td><td>' + btn(x) + '</td></tr>').join('') +
+            '</tbody></table></div></td></tr>' : '');
+      }).join('') +
+      '</tbody><tfoot><tr><td colspan="6" class="right">Total por pagar</td><td class="cell-num right"><strong>' + fmt.money(debe) + '</strong></td><td></td></tr></tfoot></table></div>' +
+      '<p class="table-note">Singles comprados a clientes en abonos y pagos a jueces que quedaron como deuda, agrupados por cliente: pincha uno para ver el detalle de cada deuda. Cada abono queda en Finanzas el día que se paga.</p>';
   };
   GS.actions.abonarCompraCliente = (id) => {
     const x = GS.comprasClientes().find((c) => c.id === id);

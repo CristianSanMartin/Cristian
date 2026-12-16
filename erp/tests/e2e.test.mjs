@@ -1740,3 +1740,28 @@ test("caja: al cerrar, el botón muestra 'Gestionando cierre…' mientras trabaj
     await browser.close();
   }
 });
+
+test("finanzas: por pagar a clientes consolida las deudas de un mismo cliente y despliega el detalle", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    await page.evaluate(async () => {
+      await GS.api("crearCompraCliente", { fecha: "2025-06-10", cliente: "Deudor Doble", total: 10000, abono: 0, detalle: "lote 1" });
+      const r = await GS.api("crearCompraCliente", { fecha: "2025-06-12", cliente: "Deudor Doble", total: 5000, abono: 1000, detalle: "lote 2" });
+      GS.setData(r.data);
+      GS.filters("finanzas", { tab: "movimientos", anio: "", q: "" }).tab = "pagarClientes";
+      GS.go("finanzas");
+    });
+    const fila = page.locator('#fin-cuerpo tr[data-action="verDeudaCcl"]', { hasText: "Deudor Doble" });
+    assert.equal(await fila.count(), 1, "una sola fila por cliente");
+    assert.match(await fila.textContent(), /Deudor Doble\s*2.*10-06-2025.*\$15\.000.*−\$1\.000.*\$14\.000.*abonar en el detalle/s);
+    await fila.click();
+    const det = page.locator("#fin-cuerpo .detalle-row").first();
+    assert.equal(await det.locator("tbody tr").count(), 2);
+    assert.match(await det.textContent(), /lote 1.*\$10\.000.*lote 2.*\$4\.000/s);
+    assert.equal(await det.locator('[data-action="abonarCompraCliente"]').count(), 2);
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});
