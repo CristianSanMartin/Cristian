@@ -253,6 +253,10 @@
         '<td><input class="qty-input price-input" style="width:100px" type="number" min="1" step="1" name="tkMonto" value="' + esc(precio) + '"></td>' +
         '<td class="cell-num right" data-tk-sub>—</td><td><button type="button" class="btn small ghost" data-tk-quitar title="Quitar">✕</button></td></tr>';
     };
+    // Al editar un ticket que solo tiene pago pendiente (ej. inscripción de torneo por cobrar), el pago se propone
+    // con TUU débito: lo normal es que se edite para cobrarlo. Se puede volver a "Pendiente" antes de guardar.
+    const pagosEdicion = (tk) => (tk.pagos.length && tk.pagos.every((p) => p.medio === 'pendiente') && medios.debito
+      ? tk.pagos.map((p) => Object.assign({}, p, { medio: 'debito' })) : tk.pagos);
     // Pasada TUU marcada con "+ TUU": fila oculta (se ve como ficha); data-uid = línea por monto a la que sumó.
     const filaPago = (p, rapido) => '<div class="field-row" data-tk-pago' + (rapido != null ? ' data-rapido data-uid="' + esc(rapido) + '" hidden' : '') + ' style="margin-bottom:6px;"><select name="tkMedio">' + GS.options(Object.keys(medios).map((k) => ({ value: k, label: medios[k] })), p ? p.medio : 'debito') + '</select>' +
       '<input class="price-input" type="number" min="0" step="1" name="tkPagoMonto" value="' + esc(p ? p.monto : '') + '" placeholder="Monto">' +
@@ -278,7 +282,7 @@
           '<div class="field-row" style="margin-bottom:8px;"><div class="search-box" style="flex:1;">' + GS.icon('search') + '<input type="text" data-tk-buscar placeholder="Buscar producto, edición o idioma…" autocomplete="off"></div></div>' +
           '<div style="max-height:340px;overflow:auto;"><table class="data-table" style="min-width:0"><thead><tr data-tk-thead></tr></thead><tbody data-tk-lista></tbody></table></div>' +
           '<p class="table-note" style="margin:6px 0 0;">Toca un producto para agregarlo; si ya está en el ticket, suma una unidad.</p></div></div>' +
-        '<div class="form-field full"><label>Pago</label><div data-tk-pagos>' + (t ? t.pagos.map((p) => filaPago(p, t.canal === 'Evento' && TUU.indexOf(p.medio) !== -1 && t.pagos.filter((x) => TUU.indexOf(x.medio) !== -1).length >= 2 ? '' : null)).join('') : filaPago(null)) + '</div>' +
+        '<div class="form-field full"><label>Pago</label><div data-tk-pagos>' + (t ? pagosEdicion(t).map((p) => filaPago(p, t.canal === 'Evento' && TUU.indexOf(p.medio) !== -1 && t.pagos.filter((x) => TUU.indexOf(x.medio) !== -1).length >= 2 ? '' : null)).join('') : filaPago(null)) + '</div>' +
         '<button type="button" class="btn small ghost" data-tk-add-pago>' + GS.icon('plus', 2.4) + 'Otro medio de pago</button>' +
         // "+ TUU": cada pasada de la máquina es un pago propio (cuadra 1 a 1 con el informe de TUU) y suma a una línea por monto.
         // Solo en ventas de evento (canal Evento).

@@ -1765,3 +1765,24 @@ test("finanzas: por pagar a clientes consolida las deudas de un mismo cliente y 
     await browser.close();
   }
 });
+
+test("caja: al editar un ticket con pago pendiente, el pago se propone con TUU débito", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    const id = await page.evaluate(async () => {
+      const caja = (await GS.api("abrirCaja", { fecha: "2025-06-11" })).result;
+      const r = await GS.api("guardarTicket", { cajaId: caja.id, cliente: "Pendiente Prueba", lineas: [{ categoria: "Singles", monto: 8000 }], pagos: [{ medio: "pendiente", monto: 8000 }] });
+      GS.setData(r.data);
+      GS.filters("caja", { caja: "", tab: "caja" }).caja = caja.id;
+      GS.go("caja");
+      return r.result.id;
+    });
+    await page.click('[data-action="editarTicket"][data-id="' + id + '"]');
+    assert.equal(await modal(page).locator('select[name="tkMedio"]').first().inputValue(), "debito");
+    assert.equal(await modal(page).locator('input[name="tkPagoMonto"]').first().inputValue(), "8000");
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});
