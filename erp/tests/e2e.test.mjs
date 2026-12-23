@@ -1584,8 +1584,10 @@ test("caja: compra de singles en abonos y Por pagar a clientes en el Dashboard",
     await page.click('[data-nav="caja"]');
     await page.click('[data-action="nuevaSalidaCaja"]');
     const m = modal(page);
-    await m.locator('[name="enAbonos"]').check();
+    await m.locator('[name="cuenta"]').selectOption("abonos");
     assert.equal(await m.locator("[data-sal-total]").isVisible(), true);
+    assert.equal(await m.locator("[data-sal-abono-cuenta]").isVisible(), true);
+    assert.equal(await m.locator('[data-sal-monto-lbl]').textContent(), "Abono hoy (puede ser 0)");
     await m.locator('[name="total"]').fill("30000");
     await m.locator('[name="monto"]').fill("5000");
     await m.locator('[name="cliente"]').fill("Vendedor De Prueba");

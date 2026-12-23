@@ -558,40 +558,44 @@
         '<div class="form-field"><label>Qué fue *</label><select name="categoria">' + GS.options(Object.keys(tipos).map((k) => ({ value: k, label: tipos[k].label })), l.categoria) + '</select></div>' +
         '<div class="form-field"><label data-sal-monto-lbl>Monto *</label><input type="number" name="monto" min="1" step="1" value="' + esc(l.monto) + '"></div>' +
         // Compra de singles en abonos (nueva): total comprado + lo que se paga hoy; el resto queda "Por pagar a clientes".
-        (t ? '' : '<div class="form-field full" data-sal-abonos' + (l.categoria === 'compra_singles' ? '' : ' hidden') + '><label class="check"><input type="checkbox" name="enAbonos"> Pagar en abonos (lo que falta queda en "Por pagar a clientes")</label></div>' +
-          '<div class="form-field" data-sal-total hidden><label>Total de la compra *</label><input type="number" name="total" min="1" step="1"></div>') +
+        (t ? '' : '<div class="form-field" data-sal-total hidden><label>Total de la compra *</label><input type="number" name="total" min="1" step="1"></div>') +
         // Compra de singles: a quién se le compra (obligatorio).
         '<div class="form-field full" data-sal-cliente' + (l.categoria === 'compra_singles' ? '' : ' hidden') + '><label>Cliente (a quién le compramos) *</label><input name="cliente" list="sal-clientes" autocomplete="off" maxlength="120" value="' + esc(t ? t.cliente : '') + '">' +
           '<datalist id="sal-clientes">' + data().clientes.map((x) => '<option value="' + esc(x.nombre) + '">').join('') + '</datalist></div>' +
         '<div class="form-field"><label>Detalle</label><input name="descripcion" maxlength="120" value="' + esc(l.descripcion) + '" placeholder="Ej: lote de Pedro, bolsas, cloro"></div>' +
         '<div class="form-field"><label>Pagado desde</label><select name="cuenta">' + GS.options([{ value: 'caja', label: 'Caja (efectivo)' }, { value: 'banco', label: 'Banco (transferencia)' },
-          { value: 'saldo', label: 'Saldo a favor (crédito en tienda)' }], t ? t.cuenta : 'caja') + '</select></div>' +
+          { value: 'saldo', label: 'Saldo a favor (crédito en tienda)' }].concat(t ? [] : [{ value: 'abonos', label: 'En abonos (lo que falta queda por pagar)' }]), t ? t.cuenta : 'caja') + '</select></div>' +
+        // En abonos: lo que se paga hoy sale de la caja o del banco.
+        (t ? '' : '<div class="form-field" data-sal-abono-cuenta hidden><label>Abono de hoy desde</label><select name="cuentaAbono">' + GS.options([{ value: 'caja', label: 'Caja (efectivo)' }, { value: 'banco', label: 'Banco (transferencia)' }], 'caja') + '</select></div>') +
         '<div class="form-field full"><label>Notas</label><input name="notas" maxlength="300" value="' + esc(t ? t.notas : '') + '"></div></div>' +
         '<p class="hint" data-sal-saldo hidden>Con saldo a favor no sale dinero: el cliente queda con ese crédito en tienda (1 a 1, sin vencimiento) y lo usa en la caja con el medio de pago "Saldo a favor".</p>' +
         '<p class="hint">Al cerrar la caja queda en Finanzas: la compra de singles como "Singles · cliente" y los gastos en su categoría.</p>',
       onMount: (form) => {
-        const abonos = () => !t && form.elements.enAbonos && form.elements.enAbonos.checked && form.elements.categoria.value === 'compra_singles';
+        const abonos = () => !t && form.elements.cuenta.value === 'abonos' && form.elements.categoria.value === 'compra_singles';
         const upd = () => {
           const singles = form.elements.categoria.value === 'compra_singles';
           form.querySelector('[data-sal-cliente]').hidden = !singles;
-          const ab = form.querySelector('[data-sal-abonos]');
-          if (ab) ab.hidden = !singles;
           const tot = form.querySelector('[data-sal-total]');
           if (tot) tot.hidden = !abonos();
+          const abC = form.querySelector('[data-sal-abono-cuenta]');
+          if (abC) abC.hidden = !abonos();
           form.querySelector('[data-sal-monto-lbl]').textContent = abonos() ? 'Abono hoy (puede ser 0)' : 'Monto *';
           form.elements.monto.min = abonos() ? 0 : 1;
-          // Saldo a favor: solo para compras de singles (y no en abonos).
-          const opSaldo = form.elements.cuenta.querySelector('option[value="saldo"]');
-          opSaldo.hidden = opSaldo.disabled = !singles || abonos();
-          if (opSaldo.disabled && form.elements.cuenta.value === 'saldo') form.elements.cuenta.value = 'caja';
+          // Saldo a favor y en abonos: solo para compras de singles.
+          ['saldo', 'abonos'].forEach((k) => {
+            const op = form.elements.cuenta.querySelector('option[value="' + k + '"]');
+            if (!op) return;
+            op.hidden = op.disabled = !singles;
+            if (op.disabled && form.elements.cuenta.value === k) form.elements.cuenta.value = 'caja';
+          });
           const hint = form.querySelector('[data-sal-saldo]');
           if (hint) hint.hidden = form.elements.cuenta.value !== 'saldo';
         };
         form.addEventListener('change', upd);
         upd();
       },
-      onSubmit: (v, form) => (!t && v.categoria === 'compra_singles' && form && form.elements.enAbonos && form.elements.enAbonos.checked
-        ? GS.mutate('crearCompraCliente', { fecha: c.fecha, cliente: v.cliente, total: v.total, abono: v.monto || 0, cuenta: v.cuenta, detalle: v.descripcion, notas: v.notas },
+      onSubmit: (v) => (!t && v.categoria === 'compra_singles' && v.cuenta === 'abonos'
+        ? GS.mutate('crearCompraCliente', { fecha: c.fecha, cliente: v.cliente, total: v.total, abono: v.monto || 0, cuenta: v.cuentaAbono, detalle: v.descripcion, notas: v.notas },
           (r) => 'Compra ' + r.id + ' a ' + r.cliente + ' registrada' + (r.debe ? ' · por pagar ' + fmt.money(r.debe) : ''))
         : GS.mutate('guardarTicket', { id: t ? t.id : '', cajaId: c.id, tipo: 'egreso', cuenta: v.cuenta, notas: v.notas, cliente: v.categoria === 'compra_singles' ? v.cliente : '', lineas: [{ categoria: v.categoria, descripcion: v.descripcion, monto: v.monto }] },
         (r) => 'Ticket ' + r.id + (t ? ' actualizado' : ' registrado'))),
