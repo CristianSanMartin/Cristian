@@ -114,6 +114,7 @@ function rutas_() {
     abonarPrestamo: { rol: 'operador', write: true, fn: Finanzas.abonarPrestamo },
     canjearSaldo: { rol: 'operador', write: true, fn: SaldosFavor.canjear },
     crearCompraCliente: { rol: 'operador', vendedor: true, write: true, fn: ComprasClientes.crear },
+    anularCompraCliente: { rol: 'admin', write: true, fn: ComprasClientes.anular },
     abonarCompraCliente: { rol: 'operador', write: true, fn: ComprasClientes.abonar },
     anularMovimiento: { rol: 'admin', write: true, fn: Finanzas.anular },
     movimientoACobroVenta: { rol: 'admin', write: true, fn: Finanzas.aCobroVenta },

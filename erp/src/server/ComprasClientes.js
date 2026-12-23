@@ -71,6 +71,20 @@ const ComprasClientes = {
     return x.id;
   },
 
+  /**
+   * Anula una deuda con un cliente (ej. registrada por error o antes de que existiera esta forma de pago).
+   * Sus abonos (egresos en Finanzas) quedan anulados también. Las deudas con un juez se cambian desde su torneo.
+   */
+  anular(p, user) {
+    const x = ComprasClientes.requerir(p.id);
+    if (x.tipo === 'juez') throw new AppError('Es el pago al juez de un torneo: cámbialo o quítalo desde el torneo (Juez y premios).');
+    const abonos = ComprasClientes._abonos(x.id);
+    abonos.forEach((m) => Finanzas.anular({ id: m.id }, user));
+    Db.update('Compras_Clientes', x.id, Object.assign({ anulada: true }, Util.sello(user)));
+    Audit.log(user, 'anular', 'Compra a cliente', x.id, { cliente: x.cliente, total: x.total, abonosAnulados: abonos.map((m) => m.id).join(', ') });
+    return { id: x.id, cliente: x.cliente, abonos: abonos.length };
+  },
+
   /** p: { id, monto, fecha, cuenta, notas } */
   abonar(p, user) {
     const x = ComprasClientes.requerir(p.id);

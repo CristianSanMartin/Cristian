@@ -2133,3 +2133,19 @@ test("saldo a favor: compra de singles con crédito, uso como medio de pago (mis
   s.ok("anularTicket", { id: uso.id });
   assert.equal(saldoDe("Pedro Prueba"), quedan - 3000 + precio + 2000);
 });
+
+test("por pagar a clientes: el administrador anula una deuda (y sus abonos); las de juez se cambian en el torneo", () => {
+  const s = createServer();
+  const r = s.ok("crearCompraCliente", { fecha: "2026-10-12", cliente: "Pedro Prueba", total: 10000, abono: 2000, cuenta: "caja" }).result;
+  let d = s.ok("bootstrap").data;
+  const mov = d.movimientos.find(m => m.referencia === r.id);
+  s.ok("guardarUsuario", { email: "socio@gsprime.cl", nombre: "Socio", rol: "operador" });
+  assert.equal(s.as("socio@gsprime.cl").call("anularCompraCliente", { id: r.id }).code, "SIN_PERMISO");
+  assert.equal(s.as("admin@gsprime.cl").ok("anularCompraCliente", { id: r.id }).result.abonos, 1);
+  d = s.ok("bootstrap").data;
+  assert.ok(!d.comprasClientes.some(x => x.id === r.id));
+  assert.equal(d.movimientos.find(m => m.id === mov.id).anulado, true);
+  const t = s.ok("crearTorneo", { nombre: "Liga", fecha: "2026-10-28", formato: "Liga", inscripcion: 5000, jugadores: [{ popId: "1", nombre: "Ana Uno", lugar: 1 }] }).result;
+  const dj = s.ok("juezTorneo", { id: t.id, monto: 700, pago: "deuda", juez: "Juez X" }).result.deuda;
+  assert.match(errorDe(s.call("anularCompraCliente", { id: dj })), /desde el torneo/);
+});

@@ -931,11 +931,22 @@
             g.deudas.map((x) => '<tr class="' + (x.saldo ? '' : 'row-muted') + '"><td class="cell-strong">' + esc(x.id) + (x.tipo === 'juez' ? ' <span class="badge st-pedido">Juez</span>' : '') + '</td><td class="nowrap">' + fmt.date(x.fecha) + '</td>' +
               '<td class="cell-dim">' + esc(x.detalle || '—') + (x.abonos.length ? '<div>' + x.abonos.map((a) => fmt.date(a.fecha) + ' ' + fmt.money(a.monto)).join(' · ') + '</div>' : '') + '</td>' +
               '<td class="cell-num right">' + fmt.money(x.total) + '</td><td class="cell-num right">' + (x.abonado ? '−' + fmt.money(x.abonado) : '—') + '</td>' +
-              '<td class="cell-num right"><strong class="' + (x.saldo ? 'text-danger' : 'muted') + '">' + (x.saldo ? fmt.money(x.saldo) : 'Pagado') + '</strong></td><td>' + btn(x) + '</td></tr>').join('') +
+              '<td class="cell-num right"><strong class="' + (x.saldo ? 'text-danger' : 'muted') + '">' + (x.saldo ? fmt.money(x.saldo) : 'Pagado') + '</strong></td><td><div class="row-actions">' + btn(x) +
+              (GS.puede('admin') && x.tipo !== 'juez' ? GS.iconBtn('anularCompraCliente', x.id, 'trash', 'Anular esta deuda', 'danger') : '') + '</div></td></tr>').join('') +
             '</tbody></table></div></td></tr>' : '');
       }).join('') +
       '</tbody><tfoot><tr><td colspan="6" class="right">Total por pagar</td><td class="cell-num right"><strong>' + fmt.money(debe) + '</strong></td><td></td></tr></tfoot></table></div>' +
       '<p class="table-note">Singles comprados a clientes en abonos y pagos a jueces que quedaron como deuda, agrupados por cliente: pincha uno para ver el detalle de cada deuda. Cada abono queda en Finanzas el día que se paga.</p>';
+  };
+  GS.actions.anularCompraCliente = (id) => {
+    const x = GS.comprasClientes().find((c) => c.id === id);
+    if (!x) return;
+    GS.confirm({
+      title: 'Anular deuda ' + x.id, danger: true, confirmLabel: 'Sí, anular',
+      message: 'La deuda con <strong>' + esc(x.cliente) + '</strong> por ' + fmt.money(x.total) + ' deja de aparecer en "Por pagar a clientes".' +
+        (x.abonos.length ? ' Sus ' + x.abonos.length + (x.abonos.length === 1 ? ' abono' : ' abonos') + ' (' + fmt.money(x.abonado) + ') quedan anulados en Finanzas.' : '') + ' Queda registrado en la auditoría.',
+      onConfirm: () => GS.mutate('anularCompraCliente', { id: id }, (r) => 'Deuda ' + r.id + ' anulada' + (r.abonos ? ' (y ' + r.abonos + (r.abonos === 1 ? ' abono' : ' abonos') + ')' : '')),
+    });
   };
   GS.actions.abonarCompraCliente = (id) => {
     const x = GS.comprasClientes().find((c) => c.id === id);
