@@ -1839,3 +1839,21 @@ test("saldo a favor: compra de singles con crédito, pago con saldo en un ticket
     await browser.close();
   }
 });
+
+test("dashboard: 'Replegar todo' cierra las listas abiertas de Dinero", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    assert.equal(await page.locator('[data-action="replegarDinero"]').count(), 0);
+    await page.click('[data-action="verPorCobrar"]');
+    await page.click('[data-action="verPorPagar"]');
+    assert.ok((await page.locator("#view .panel-head h3").allTextContents()).includes("Cuentas por cobrar"));
+    await page.click('[data-action="replegarDinero"]');
+    const titulos = await page.locator("#view .panel-head h3").allTextContents();
+    assert.ok(!titulos.includes("Cuentas por cobrar") && !titulos.includes("Facturas por pagar"));
+    assert.equal(await page.locator('[data-action="replegarDinero"]').count(), 0);
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});

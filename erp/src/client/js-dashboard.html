@@ -60,7 +60,9 @@
     const nSf = sf.filter((x) => x.saldo > 0).length;
     const a = r.abierta;
     const neg = (n) => (n < 0 ? 'text-danger' : '');
-    return '<div class="dash-titulo"><h3>Dinero</h3></div>' +
+    const algoAbierto = verAbonar || verPagar || verPrestamos || verCuotas || verSf || verCcl || verCobrar;
+    return '<div class="dash-titulo" style="display:flex;align-items:center;gap:10px;"><h3>Dinero</h3>' +
+      (algoAbierto ? '<button class="btn small ghost" data-action="replegarDinero" title="Cerrar todas las listas abiertas" style="margin-left:auto;">▴ Replegar todo</button>' : '') + '</div>' +
       '<div class="kpi-grid dinero">' +
       '<div class="kpi-clic" data-action="calcSaldo" title="Calculadora: compara el saldo con lo real">' + kpi('Saldo disponible', '<span class="' + (neg(r.saldo) || 'text-success') + '">' + fmt.money(r.saldo) + '</span>', 'Ingresos − egresos registrados' + (a && (a.efectivo || a.banco) ? ' · <span class="text-gold" title="Efectivo y transferencias de la caja abierta: se suman al cerrarla">' + (a.efectivo + a.banco >= 0 ? '+ ' : '− ') + fmt.money(Math.abs(a.efectivo + a.banco)) + ' en espera (caja abierta)</span>' : '')) + '</div>' +
       '<div class="kpi-clic" data-action="verPorAbonar" title="Ver pagos con tarjeta que TUU aún no abona">' + kpi('Por abonar (TUU)', fmt.money(t.neto), (t.dias ? t.dias + (t.dias === 1 ? ' día de caja' : ' días de caja') : 'Ventas al día') + (t.cuotas ? ' · + ' + fmt.money(t.cuotas) + ' en cuotas' : '') + (t.atrasados ? ' · <span class="text-danger">' + t.atrasados + ' atrasado' + (t.atrasados === 1 ? '' : 's') + '</span>' : '') + ' · ' + (verAbonar ? 'ocultar ▴' : 'ver ▾')) + '</div>' +
@@ -128,6 +130,7 @@
   GS.actions.irPagarClientes = () => { GS.filters('finanzas', { tab: 'movimientos', anio: '', q: '' }).tab = 'pagarClientes'; GS.go('finanzas'); };
   GS.actions.irPrestamos = () => { GS.filters('finanzas', { tab: 'movimientos', anio: '', q: '' }).tab = 'prestamos'; GS.go('finanzas'); };
   let verCobrar = false;
+  GS.actions.replegarDinero = () => { verAbonar = verPagar = verPrestamos = verCuotas = verSf = verCcl = verCobrar = false; GS.render(); };
   GS.actions.verPorCobrar = () => { verCobrar = !verCobrar; GS.render(); };
   GS.actions.irCuentasPorCobrar = () => { GS.closeModals(); GS.filters('finanzas', { tab: 'movimientos', anio: '', q: '' }).tab = 'cobrar'; GS.go('finanzas'); };
 
