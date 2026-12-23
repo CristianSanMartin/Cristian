@@ -434,6 +434,15 @@
           const suma = Array.from(filas).reduce((s, f) => s + (Number(f.querySelector('[name="tkPagoMonto"]').value) || 0), 0);
           form.querySelector('[data-tk-cuadre]').innerHTML = '<strong>Total ' + fmt.money(tot) + '</strong>' +
             (suma === tot ? ' · <span class="text-success">pagos cuadrados</span>' : suma < tot ? ' · <span class="text-gold">faltan ' + fmt.money(tot - suma) + '</span>' : ' · <span class="text-danger">sobran ' + fmt.money(suma - tot) + '</span>');
+          // Saldo a favor del cliente escrito: cuánto tiene (sin contar lo que este mismo ticket ya usaba) y si alcanza.
+          const sf = GS.saldoFavorDe(form.elements.cliente.value);
+          const usaSaldo = Array.from(filas).filter((f) => f.querySelector('[name="tkMedio"]').value === 'saldo').reduce((s2, f) => s2 + (Number(f.querySelector('[name="tkPagoMonto"]').value) || 0), 0);
+          if (sf || usaSaldo) {
+            const propio = t ? t.pagos.filter((p) => p.medio === 'saldo').reduce((a, p) => a + p.monto, 0) : 0;
+            const disp = (sf ? sf.saldo : 0) + propio;
+            form.querySelector('[data-tk-cuadre]').innerHTML += '<br><span class="' + (usaSaldo > disp ? 'text-danger' : 'text-success') + '">Saldo a favor' + (sf ? ' de ' + esc(sf.cliente) : '') + ': ' + fmt.money(disp) + ' disponible' +
+              (usaSaldo ? (usaSaldo > disp ? ' · no alcanza para ' + fmt.money(usaSaldo) : ' · usa ' + fmt.money(usaSaldo) + ', quedan ' + fmt.money(disp - usaSaldo)) : ' · elige "Saldo a favor" como medio de pago para usarlo') + '</span>';
+          }
           // Comisión TUU estimada de cada pago con la máquina (0,77% + $65 + IVA) y lo que deposita TUU.
           filas.forEach((f) => { f.querySelector('[name="tkCuotas"]').hidden = f.querySelector('[name="tkMedio"]').value !== 'credito'; });
           const tuu = Array.from(filas).map((f) => ({ medio: f.querySelector('[name="tkMedio"]').value, monto: Number(f.querySelector('[name="tkPagoMonto"]').value) || 0,
@@ -555,8 +564,10 @@
         '<div class="form-field full" data-sal-cliente' + (l.categoria === 'compra_singles' ? '' : ' hidden') + '><label>Cliente (a quién le compramos) *</label><input name="cliente" list="sal-clientes" autocomplete="off" maxlength="120" value="' + esc(t ? t.cliente : '') + '">' +
           '<datalist id="sal-clientes">' + data().clientes.map((x) => '<option value="' + esc(x.nombre) + '">').join('') + '</datalist></div>' +
         '<div class="form-field"><label>Detalle</label><input name="descripcion" maxlength="120" value="' + esc(l.descripcion) + '" placeholder="Ej: lote de Pedro, bolsas, cloro"></div>' +
-        '<div class="form-field"><label>Pagado desde</label><select name="cuenta">' + GS.options([{ value: 'caja', label: 'Caja (efectivo)' }, { value: 'banco', label: 'Banco (transferencia)' }], t ? t.cuenta : 'caja') + '</select></div>' +
+        '<div class="form-field"><label>Pagado desde</label><select name="cuenta">' + GS.options([{ value: 'caja', label: 'Caja (efectivo)' }, { value: 'banco', label: 'Banco (transferencia)' },
+          { value: 'saldo', label: 'Saldo a favor (crédito en tienda)' }], t ? t.cuenta : 'caja') + '</select></div>' +
         '<div class="form-field full"><label>Notas</label><input name="notas" maxlength="300" value="' + esc(t ? t.notas : '') + '"></div></div>' +
+        '<p class="hint" data-sal-saldo hidden>Con saldo a favor no sale dinero: el cliente queda con ese crédito en tienda (1 a 1, sin vencimiento) y lo usa en la caja con el medio de pago "Saldo a favor".</p>' +
         '<p class="hint">Al cerrar la caja queda en Finanzas: la compra de singles como "Singles · cliente" y los gastos en su categoría.</p>',
       onMount: (form) => {
         const abonos = () => !t && form.elements.enAbonos && form.elements.enAbonos.checked && form.elements.categoria.value === 'compra_singles';
@@ -569,6 +580,12 @@
           if (tot) tot.hidden = !abonos();
           form.querySelector('[data-sal-monto-lbl]').textContent = abonos() ? 'Abono hoy (puede ser 0)' : 'Monto *';
           form.elements.monto.min = abonos() ? 0 : 1;
+          // Saldo a favor: solo para compras de singles (y no en abonos).
+          const opSaldo = form.elements.cuenta.querySelector('option[value="saldo"]');
+          opSaldo.hidden = opSaldo.disabled = !singles || abonos();
+          if (opSaldo.disabled && form.elements.cuenta.value === 'saldo') form.elements.cuenta.value = 'caja';
+          const hint = form.querySelector('[data-sal-saldo]');
+          if (hint) hint.hidden = form.elements.cuenta.value !== 'saldo';
         };
         form.addEventListener('change', upd);
         upd();
@@ -736,7 +753,7 @@
 
   /** Efectivo y transferencias de los tickets abiertos de una caja (lo que aún no suma al saldo). */
   const enEspera = (c) => (c ? c.tickets.filter((t) => t.estado === 'abierto').reduce((s, t) => s + (t.tipo === 'egreso'
-    ? -t.total : t.pagos.reduce((a, p) => a + (p.medio === 'efectivo' || p.medio === 'transferencia' ? p.monto : 0), 0)), 0) : 0);
+    ? (t.cuenta === 'saldo' ? 0 : -t.total) : t.pagos.reduce((a, p) => a + (p.medio === 'efectivo' || p.medio === 'transferencia' ? p.monto : 0), 0)), 0) : 0);
   /** Número guardado como texto: vacío = sin dato. */
   const num = (v) => (v === '' || v == null ? null : Number(v));
   /**
@@ -746,14 +763,14 @@
   /** Compras y gastos pagados en efectivo ese día (tickets de salida con la caja + movimientos manuales en efectivo). */
   function salidasEfectivo(c) {
     let e = 0;
-    vivos(c).forEach((t) => { if (t.tipo === 'egreso' && t.cuenta !== 'banco') e += t.total; });
+    vivos(c).forEach((t) => { if (t.tipo === 'egreso' && t.cuenta !== 'banco' && t.cuenta !== 'saldo') e += t.total; });
     (data().movimientos || []).forEach((m) => { if (!m.anulado && m.fecha === c.fecha && m.cuenta === 'caja' && m.tipo === 'egreso' && !/^TK-/.test(m.referencia || '')) e += m.monto; });
     return e;
   }
   function efectivoDia(c) {
     let e = 0;
     vivos(c).forEach((t) => {
-      if (t.tipo === 'egreso') { if (t.cuenta !== 'banco') e -= t.total; return; }
+      if (t.tipo === 'egreso') { if (t.cuenta !== 'banco' && t.cuenta !== 'saldo') e -= t.total; return; }
       t.pagos.forEach((p) => { if (p.medio === 'efectivo') e += p.monto; });
     });
     (data().movimientos || []).forEach((m) => {

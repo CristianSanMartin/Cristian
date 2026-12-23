@@ -2082,3 +2082,52 @@ test("usuarios: el administrador elimina un usuario (no a sí mismo ni al últim
   assert.equal(s.as("vende@gsprime.cl").call("bootstrap").code, "NO_AUTORIZADO");
   assert.match(errorDe(s.as("admin@gsprime.cl").call("eliminarUsuario", { email: "nadie@gsprime.cl" })), /no existe/);
 });
+
+test("saldo a favor: compra de singles con crédito, uso como medio de pago (mismo día y después) y canje en dinero", () => {
+  const s = createServer();
+  const { prods } = conInventario(s);
+  const precio = s.ok("bootstrap").data.productos.find(p => p.id === prods.miniTin.id).precio;
+  const caja = s.ok("abrirCaja", { fecha: "2026-10-12" }).result;
+  const saldoDe = (nombre) => (s.ok("bootstrap").data.saldosFavor.find(x => x.cliente === nombre) || { saldo: 0 }).saldo;
+  // Solo la compra de singles se paga con saldo a favor
+  assert.match(errorDe(s.call("guardarTicket", { cajaId: caja.id, tipo: "egreso", cuenta: "saldo", lineas: [{ categoria: "gav", monto: 1000 }] })), /Solo la compra de singles/);
+  const carga = s.ok("guardarTicket", { cajaId: caja.id, tipo: "egreso", cuenta: "saldo", cliente: "Pedro Prueba", lineas: [{ categoria: "compra_singles", descripcion: "lote", monto: 30000 }] }).result;
+  assert.equal(saldoDe("Pedro Prueba"), 30000, "cuenta desde la caja abierta");
+  // Lo usa el mismo día: una Mini Tin con saldo + singles mitad saldo mitad efectivo
+  assert.match(errorDe(s.call("guardarTicket", { cajaId: caja.id, cliente: "Pedro Prueba", lineas: [{ categoria: "Singles", monto: 40000 }], pagos: [{ medio: "saldo", monto: 40000 }] })), /no alcanza/);
+  assert.match(errorDe(s.call("guardarTicket", { cajaId: caja.id, lineas: [{ categoria: "Singles", monto: 1000 }], pagos: [{ medio: "saldo", monto: 1000 }] })), /nombre del cliente/);
+  const uso = s.ok("guardarTicket", { cajaId: caja.id, cliente: "Pedro Prueba", lineas: [{ productoId: prods.miniTin.id, cantidad: 1 }, { categoria: "Singles", monto: 4000 }],
+    pagos: [{ medio: "saldo", monto: precio + 2000 }, { medio: "efectivo", monto: 2000 }] }).result;
+  assert.equal(saldoDe("Pedro Prueba"), 30000 - precio - 2000);
+  // Editar el mismo ticket no choca con su propio uso
+  s.ok("guardarTicket", { id: uso.id, cajaId: caja.id, cliente: "Pedro Prueba", lineas: [{ productoId: prods.miniTin.id, cantidad: 1 }, { categoria: "Singles", monto: 4000 }],
+    pagos: [{ medio: "saldo", monto: precio + 2000 }, { medio: "efectivo", monto: 2000 }] });
+  const antes = s.ok("bootstrap").data;
+  s.ok("cerrarCaja", { id: caja.id });
+  const d = s.ok("bootstrap").data;
+  const quedan = 30000 - precio - 2000;
+  assert.equal(saldoDe("Pedro Prueba"), quedan, "al cerrar queda registrado");
+  const sf = d.saldosFavor.find(x => x.cliente === "Pedro Prueba");
+  assert.deepEqual(sf.movimientos.map(m => m.tipo).sort(), ["carga", "uso", "uso"]);
+  // La compra queda como costo en la cuenta Saldo a favor (no es dinero)
+  const mov = d.movimientos.find(m => m.referencia === carga.id);
+  assert.deepEqual([mov.categoria, mov.cuenta, mov.monto], ["compra", "saldo", 30000]);
+  // Las ventas pagadas con saldo quedan como venta normal con medio "saldo"
+  const ventas = d.ventas.filter(v => /Ticket TK-20261012-02/.test(v.notas));
+  assert.equal(ventas.length, 2);
+  assert.ok(ventas.every(v => v.medioPago === "saldo"));
+  // Canje en dinero: hasta lo disponible; sale de caja como "Canje de saldo a favor"
+  const cid = sf.clienteId;
+  assert.match(errorDe(s.call("canjearSaldo", { clienteId: cid, monto: quedan + 1, cuenta: "caja" })), /El monto a canjear/);
+  const r = s.ok("canjearSaldo", { clienteId: cid, monto: 3000, cuenta: "banco" }).result;
+  assert.equal(r.queda, quedan - 3000);
+  const m2 = s.ok("bootstrap").data.movimientos.find(m => m.id === r.movimiento);
+  assert.deepEqual([m2.categoria, m2.cuenta, m2.monto], ["canje_saldo", "banco", 3000]);
+  assert.equal(saldoDe("Pedro Prueba"), quedan - 3000);
+  // Volver a abrir el ticket de uso: su uso se deshace (vuelve a contar como caja abierta)
+  s.ok("reabrirCaja", { id: caja.id });
+  s.ok("volverTicket", { id: uso.id });
+  assert.equal(saldoDe("Pedro Prueba"), quedan - 3000, "sigue igual: ahora cuenta desde la caja abierta");
+  s.ok("anularTicket", { id: uso.id });
+  assert.equal(saldoDe("Pedro Prueba"), quedan - 3000 + precio + 2000);
+});

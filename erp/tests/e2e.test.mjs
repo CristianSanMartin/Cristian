@@ -1786,3 +1786,51 @@ test("caja: al editar un ticket con pago pendiente, el pago se propone con TUU d
     await browser.close();
   }
 });
+
+test("saldo a favor: compra de singles con crédito, pago con saldo en un ticket, Dashboard y canje", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    const saldo0 = await page.evaluate(async () => {
+      const caja = (await GS.api("abrirCaja", { fecha: "2025-06-13" })).result;
+      const r = await GS.api("bootstrap");
+      GS.setData(r.data);
+      GS.filters("caja", { caja: "", tab: "caja" }).caja = caja.id;
+      GS.go("caja");
+      return GS.resumenDinero().saldo;
+    });
+    // Compra de singles pagada con saldo a favor
+    await page.click('[data-action="nuevaSalidaCaja"]');
+    const m = modal(page);
+    await m.locator('[name="monto"]').fill("10000");
+    await m.locator('[name="cliente"]').fill("Saldo Cliente");
+    await m.locator('[name="cuenta"]').selectOption("saldo");
+    assert.equal(await m.locator("[data-sal-saldo]").isHidden(), false);
+    await m.locator('button[type="submit"]').click();
+    await page.waitForFunction(() => (GS.saldoFavorDe("Saldo Cliente") || {}).saldo === 10000, null, { timeout: 8000 });
+    await cerrado(page);
+    assert.equal(await page.evaluate(() => GS.resumenDinero().saldo), saldo0, "no mueve el saldo disponible");
+    // Ticket pagado con saldo: el formulario muestra cuánto tiene
+    await page.click('[data-action="nuevoTicket"]');
+    const t = modal(page);
+    await t.locator('[name="cliente"]').fill("Saldo Cliente");
+    await t.locator("[data-tk-add-monto]").click();
+    await t.locator('[name="tkMonto"]').last().fill("4000");
+    await t.locator('[name="tkMedio"]').first().selectOption("saldo");
+    await t.locator('[name="tkPagoMonto"]').first().fill("4000");
+    await t.locator('[name="tkPagoMonto"]').first().dispatchEvent("input");
+    assert.match(await t.locator("[data-tk-cuadre]").textContent(), /Saldo a favor de Saldo Cliente: \$10\.000 disponible.*quedan \$6\.000/s);
+    await t.locator('button[type="submit"]').click();
+    await page.waitForFunction(() => GS.saldoFavorDe("Saldo Cliente").saldo === 6000, null, { timeout: 8000 });
+    // Dashboard: tarjeta y lista; link a Finanzas con canje
+    await page.click('[data-nav="dashboard"]');
+    assert.match(await page.locator('[data-action="verSaldosFavor"]').textContent(), /Saldo a favor de clientes\$6\.000/);
+    await page.click('[data-action="verSaldosFavor"]');
+    await page.click('[data-action="irSaldosFavor"]');
+    assert.match(await page.locator(".tab.active").textContent(), /Saldo a favor/);
+    assert.match(await page.locator("#fin-cuerpo").textContent(), /Saldo Cliente.*\+\$6\.000 en la caja abierta/s);
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});

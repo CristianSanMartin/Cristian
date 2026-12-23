@@ -756,7 +756,10 @@
     const historial = '<h4 class="sub-titulo">Últimas compras</h4>' + (compras.length ? '<table class="data-table"><tbody>' + compras.map((v) =>
       '<tr><td>' + fmt.date(v.fecha) + '</td><td class="cell-strong">' + esc(v.id) + '</td><td>' + esc(v.lineas.map((l) => l.productoNombre + ' ×' + l.cantidad).join(', ')) + '</td>' +
       '<td class="cell-num right">' + fmt.money(v.total) + '</td><td>' + GS.badge(ESTADO_PAGO, v.estadoPago) + '</td></tr>').join('') + '</tbody></table>' : '<p class="muted">Sin compras.</p>');
-    return '<div class="detalle-compra">' + deuda + historial + '</div>';
+    // Saldo a favor (crédito en tienda) del cliente.
+    const sf = (GS.saldosFavor ? GS.saldosFavor() : []).find((x) => x.clienteId === c.id);
+    const saldoFav = sf && sf.saldo ? '<p class="table-note"><strong>Saldo a favor:</strong> <span class="text-success">' + fmt.money(sf.saldo) + '</span> en crédito de tienda (se usa en la caja con el medio de pago "Saldo a favor").</p>' : '';
+    return '<div class="detalle-compra">' + saldoFav + deuda + historial + '</div>';
   }
 
   GS.views.clientes = {

@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.59.8',
+  version: '2.60.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -268,6 +268,11 @@ const SCHEMA = {
    * Compras de singles a clientes pagadas en abonos (CCL-0001): el total comprado; cada abono es un egreso de
    * Finanzas (Compra · Singles) con referencia a esta compra. Lo que falta es "Por pagar a clientes".
    */
+  /** Saldo a favor de clientes (SF-000001): cargas (+, compra de singles con crédito), usos y canjes (−). */
+  Saldos_Favor: {
+    key: 'id',
+    cols: Object.assign({ id: 's', fecha: 'd', clienteId: 's', cliente: 's', tipo: 's', monto: 'n', ticketId: 's', referencia: 's', notas: 's', anulado: 'b' }, AUDIT_COLS),
+  },
   Compras_Clientes: {
     key: 'id',
     // tipo: '' = compra de singles; 'juez' = pago al juez de un torneo que quedó como deuda.
@@ -298,7 +303,7 @@ const PREMIO_TORNEO = 'premio';
 /** Caja del día: medios de pago de un ticket (puede haber varios) y tipos de salida de plata. */
 /** Medios de pago que pasan por la máquina TUU (cobran comisión y se abonan en 2 días hábiles). */
 const TUU_MEDIOS = ['debito', 'credito'];
-const MEDIOS_CAJA = { efectivo: 'Efectivo', transferencia: 'Transferencia', debito: 'TUU débito', credito: 'TUU crédito', pendiente: 'Pendiente (deuda)' };
+const MEDIOS_CAJA = { efectivo: 'Efectivo', transferencia: 'Transferencia', debito: 'TUU débito', credito: 'TUU crédito', saldo: 'Saldo a favor', pendiente: 'Pendiente (deuda)' };
 const EGRESOS_CAJA = {
   compra_singles: { label: 'Compra de singles', categoria: 'compra', prefijo: 'Singles · ' },
   gav: { label: 'Gasto (GAV)', categoria: 'gav', prefijo: '' },
@@ -346,13 +351,16 @@ const CATEGORIAS_MOVIMIENTO = {
   ingreso: { aporte: 'Patrimonio · aporte de capital', prestamo: 'Préstamo recibido', credito: 'Crédito bancario recibido', devolucion_sii: 'Devolución SII', otro_ingreso: 'Otro ingreso' },
   egreso: {
     compra: 'Compra por monto', gav: 'GAV', gopm: 'GOPM (puesta en marcha)', sii: 'Pago SII', comision: 'Comisión', torneo: 'Torneos (juez y gastos)', retiro: 'Patrimonio · retiro de capital', pago_prestamo: 'Pago de préstamo', pago_credito: 'Pago de crédito (capital)', gasto_financiero: 'Gastos financieros (intereses, comisiones)', otro_egreso: 'Otro egreso',
+    // Devolver en dinero el saldo a favor de un cliente: sale plata, pero no es gasto (la compra ya se contó al cargarlo).
+    canje_saldo: 'Canje de saldo a favor',
   },
 };
-const CUENTAS = { caja: 'Caja (efectivo)', banco: 'Banco', tuu: 'TUU' };
+// saldo: crédito en tienda del cliente (no es dinero: no suma ni resta al saldo disponible).
+const CUENTAS = { caja: 'Caja (efectivo)', banco: 'Banco', tuu: 'TUU', saldo: 'Saldo a favor (crédito tienda)' };
 
 /** Ventas: canal (Tienda por defecto) y medios de pago. */
 const CANALES = ['Tienda', 'Evento', 'Instagram', 'WhatsApp', 'Otro'];
-const MEDIOS_PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia', debito: 'Débito', credito: 'Crédito', otro: 'Otro' };
+const MEDIOS_PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia', debito: 'Débito', credito: 'Crédito', saldo: 'Saldo a favor', otro: 'Otro' };
 /**
  * Comisión de la máquina POS (TUU, comisión mixta con abono a 2 días): % sobre la venta + monto fijo por venta,
  * más IVA sobre la comisión. Calza con el informe de abonos de TUU: $55.000 → 488 + 93 IVA = $581.

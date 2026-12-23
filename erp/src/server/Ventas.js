@@ -303,7 +303,7 @@ const Ventas = {
     const sello = Util.sello(user);
     if (p.destino === 'finanzas') {
       const cobrado = v.abono + Db.all('Cobros').filter((c) => c.ventaId === v.id).reduce((t, c) => t + c.monto, 0);
-      const cuenta = { efectivo: 'caja', transferencia: 'banco', debito: 'tuu', credito: 'tuu' }[v.medioPago] || '';
+      const cuenta = { efectivo: 'caja', transferencia: 'banco', debito: 'tuu', credito: 'tuu', saldo: 'saldo' }[v.medioPago] || '';
       let mov = null;
       if (cobrado > 0) {
         const categoria = p.categoriaMov ? Util.opcion(p.categoriaMov, 'La categoría', Object.keys(CATEGORIAS_MOVIMIENTO.ingreso)) : 'otro_ingreso';
@@ -334,6 +334,9 @@ const Ventas = {
     const v = Ventas.requerir(p.id);
     if (v.anulada) throw new AppError('La venta ' + v.id + ' ya está anulada.');
     Db.update('Ventas', v.id, Object.assign({ anulada: true }, Util.sello(user)));
+    // Lo que se pagó con saldo a favor vuelve al saldo del cliente.
+    Db.all('Saldos_Favor').filter((x) => !x.anulado && x.referencia === v.id && x.monto < 0)
+      .forEach((x) => Db.update('Saldos_Favor', x.id, Object.assign({ anulado: true }, Util.sello(user))));
     Audit.log(user, 'anular', 'Venta', v.id, { motivo: Util.texto(p.motivo, 'El motivo', { max: 300 }) });
     return p.liberar ? Ventas.liberarNumero({ id: v.id }, user) : { id: v.id };
   },

@@ -69,9 +69,12 @@ const Cajas = {
       const monto = Util.entero(l.monto, 'El monto', { requerido: true, min: 1 });
       // Compra de singles: a quién se le compró (obligatorio).
       const vendedor = categoria === 'compra_singles' ? Util.texto(p.cliente, 'El cliente a quien se le compra', { requerido: true, max: 120 }) : '';
+      const cuenta = p.cuenta ? Util.opcion(p.cuenta, 'La cuenta', Object.keys(CUENTAS)) : 'caja';
+      // Con saldo a favor solo se pagan compras de singles (queda como crédito en tienda del cliente).
+      if (cuenta === 'saldo' && categoria !== 'compra_singles') throw new AppError('Solo la compra de singles se puede pagar con saldo a favor.');
       return {
         tipo: tipo, cliente: vendedor, canal: '', evento: '', notas: notas, total: monto,
-        cuenta: p.cuenta ? Util.opcion(p.cuenta, 'La cuenta', Object.keys(CUENTAS)) : 'caja',
+        cuenta: cuenta,
         lineas: [{ categoria: categoria, descripcion: Util.texto(l.descripcion, 'El detalle', { max: 120 }), monto: monto }], pagos: [],
       };
     }
@@ -141,6 +144,14 @@ const Cajas = {
     if (pagos.some((x) => x.medio === 'pendiente') && (!cliente || Util.normalizar(cliente) === Util.normalizar(Clientes.GENERAL))) {
       throw new AppError('Un ticket con pago pendiente necesita el nombre del cliente.');
     }
+    // Saldo a favor: del cliente del ticket y hasta lo que tiene disponible (contando la caja abierta, sin este ticket).
+    const conSaldo = pagos.filter((x) => x.medio === 'saldo').reduce((t, x) => t + x.monto, 0);
+    if (conSaldo) {
+      const cid = SaldosFavor.clienteDe(cliente);
+      if (!cid) throw new AppError('Para pagar con saldo a favor, escribe el nombre del cliente que tiene el saldo.');
+      const disp = SaldosFavor.disponible(cid, ticketId);
+      if (conSaldo > disp) throw new AppError(cliente + ' tiene $' + Math.max(0, disp) + ' de saldo a favor; no alcanza para pagar $' + conSaldo + '.');
+    }
     return { tipo: tipo, cliente: cliente, canal: canal, evento: evento, notas: notas, total: total, cuenta: '', lineas: lineas, pagos: pagos };
   },
 
@@ -153,6 +164,8 @@ const Cajas = {
       if (actual.estado !== 'abierto') throw new AppError('El ticket ' + actual.id + ' ya no se puede editar.');
     }
     const d = Cajas._validar(p, actual && actual.id);
+    // Compra con saldo a favor: el cliente queda creado desde ya (su saldo cuenta antes de cerrar la caja).
+    if (d.tipo === 'egreso' && d.cuenta === 'saldo') d.cliente = Clientes.requerir(Clientes.resolver({ cliente: d.cliente }, user)).nombre;
     const datos = {
       tipo: d.tipo, cliente: d.cliente, canal: d.canal, evento: d.evento, notas: d.notas, total: d.total, cuenta: d.cuenta,
       lineas: JSON.stringify(d.lineas), pagos: JSON.stringify(d.pagos),
@@ -185,6 +198,7 @@ const Cajas = {
     if (t.estado !== 'pasado') throw new AppError('El ticket ' + t.id + ' no está pasado: ya se puede editar.');
     const etiqueta = 'Ticket ' + t.id;
     let descuadres = [];
+    SaldosFavor.deshacerTicket(t.id, user);   // cargas o usos de saldo a favor de su cierre
     if (t.tipo === 'egreso') {
       t.documentos.forEach((id) => { const m = Db.get('Finanzas', id); if (m && !m.anulado) Finanzas.anular({ id: id }, user); });
     } else {
@@ -382,6 +396,10 @@ const Cajas = {
           ids.push(v.id);
           ventaIds.push(v.id);
         });
+        // Lo pagado con saldo a favor baja el saldo del cliente (una fila por documento: venta o abono de deuda).
+        x.docs.forEach((d) => {
+          if (d.medios.saldo) SaldosFavor.registrar({ fecha: caja.fecha, clienteId: Clientes.resolver({ cliente: t.cliente }, user), tipo: 'uso', monto: -d.medios.saldo, ticketId: t.id, referencia: d.ventaId }, user);
+        });
         // Calendario de cuotas: la cuota k llega en el abono de (fecha + k−1 meses).
         t.pagos.forEach((g, ip) => {
           if (!(g.cuotas > 1)) return;
@@ -412,8 +430,10 @@ const Cajas = {
         const e = EGRESOS_CAJA[l.categoria];
         const mov = Finanzas.guardar({
           fecha: caja.fecha, tipo: 'egreso', categoria: e.categoria, subcategoria: (e.prefijo + ([t.cliente, l.descripcion].filter(Boolean).join(' · ') || e.label)).slice(0, 120), monto: l.monto,
-          cuenta: t.cuenta || 'caja', referencia: t.id, notas: 'Caja ' + caja.id + (t.notas ? ' · ' + t.notas : ''),
+          cuenta: t.cuenta || 'caja', referencia: t.id, notas: 'Caja ' + caja.id + (t.cuenta === 'saldo' ? ' · pagada con saldo a favor' : '') + (t.notas ? ' · ' + t.notas : ''),
         }, user);
+        // Compra de singles con saldo a favor: el cliente queda con ese crédito en tienda.
+        if (t.cuenta === 'saldo') SaldosFavor.registrar({ fecha: caja.fecha, clienteId: Clientes.resolver({ cliente: t.cliente }, user), tipo: 'carga', monto: l.monto, ticketId: t.id, referencia: mov.id, notas: l.descripcion || '' }, user);
         Db.update('Caja_Tickets', t.id, Object.assign({ estado: 'pasado', documentos: JSON.stringify([mov.id]) }, Util.sello(user)));
         nMovs++;
       });

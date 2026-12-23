@@ -55,6 +55,9 @@
     const ccl = GS.comprasClientes();
     const debeCcl = ccl.reduce((s, x) => s + x.saldo, 0);
     const nCcl = ccl.filter((x) => x.saldo > 0).length;
+    const sf = GS.saldosFavor();
+    const debeSf = sf.reduce((s, x) => s + Math.max(0, x.saldo), 0);
+    const nSf = sf.filter((x) => x.saldo > 0).length;
     const a = r.abierta;
     const neg = (n) => (n < 0 ? 'text-danger' : '');
     return '<div class="dash-titulo"><h3>Dinero</h3></div>' +
@@ -74,7 +77,11 @@
       // Singles comprados a clientes en abonos: lo que falta pagarles.
       (ccl.length ? '<div class="kpi-clic" data-action="verComprasClientes" title="Ver lo que se les debe a clientes">' + kpi('Por pagar a clientes', '<span class="' + (debeCcl ? 'text-danger' : '') + '">' + fmt.money(debeCcl) + '</span>',
         (nCcl ? nCcl + (nCcl === 1 ? ' compra' : ' compras') + ' · abonado ' + fmt.money(ccl.reduce((s, x) => s + x.abonado, 0)) : 'Todo pagado') + ' · ' + (verCcl ? 'ocultar ▴' : 'ver ▾')) + '</div>' : '') +
+      // Crédito en tienda de los clientes: lo que se les debe en productos.
+      (sf.length ? '<div class="kpi-clic" data-action="verSaldosFavor" title="Ver el saldo a favor de cada cliente">' + kpi('Saldo a favor de clientes', fmt.money(debeSf),
+        (nSf ? nSf + (nSf === 1 ? ' cliente' : ' clientes') + ' · crédito en tienda' : 'Nadie tiene saldo') + ' · ' + (verSf ? 'ocultar ▴' : 'ver ▾')) + '</div>' : '') +
       '</div>' +
+      (verSf && sf.length ? '<div class="panel" style="margin:-8px 0 20px;"><div class="panel-head"><h3>Saldo a favor de clientes</h3><a href="#" class="tag" data-action="irSaldosFavor">Ver en Finanzas →</a></div><div class="panel-body">' + GS.tablaSaldosFavor() + '</div></div>' : '') +
       (verCcl && ccl.length ? '<div class="panel" style="margin:-8px 0 20px;"><div class="panel-head"><h3>Por pagar a clientes</h3><a href="#" class="tag" data-action="irPagarClientes">Ver en Finanzas →</a></div><div class="panel-body">' + GS.tablaComprasClientes() + '</div></div>' : '') +
       (verAbonar ? '<div class="panel" style="margin:-8px 0 20px;"><div class="panel-head"><h3>Por abonar (TUU)</h3><a href="#" class="tag" data-action="irAbonosTuu">Ver en Caja → Abonos TUU →</a></div><div class="panel-body">' + GS.tablaProximosAbonos() + '</div></div>' : '') +
       (verPagar ? '<div class="panel" style="margin:-8px 0 20px;"><div class="panel-head"><h3>Facturas por pagar</h3><a href="#" class="tag" data-nav="compras">Ver en Compras →</a></div><div class="panel-body">' + tablaPorPagar() + '</div></div>' : '') +
@@ -110,6 +117,9 @@
   GS.actions.verPorPagar = () => { verPagar = !verPagar; GS.render(); };
   let verPrestamos = false;
   let verCuotas = false;
+  let verSf = false;
+  GS.actions.verSaldosFavor = () => { verSf = !verSf; GS.render(); };
+  GS.actions.irSaldosFavor = () => { GS.filters('finanzas', { tab: 'movimientos', anio: '', q: '' }).tab = 'saldoFavor'; GS.go('finanzas'); };
   GS.actions.verCuotas = () => { verCuotas = !verCuotas; GS.render(); };
   let verCcl = false;
   GS.actions.verComprasClientes = () => { verCcl = !verCcl; GS.render(); };

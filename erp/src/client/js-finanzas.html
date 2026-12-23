@@ -72,7 +72,8 @@
     });
     // Egresos con factura (bazar, aseo, insumos…): su IVA también es crédito fiscal.
     movsVivos().forEach((m) => { const i = mes(m.fecha); if (i >= 0 && m.tipo === 'egreso' && m.iva) credito[i] += m.iva; });
-    const egresos = [facturas].concat(Object.keys(cats.egreso).map((c) => porMov['egreso|' + c]).filter(Boolean));
+    // El canje de saldo a favor en dinero no es gasto (la compra de singles ya se contó al cargar el saldo).
+    const egresos = [facturas].concat(Object.keys(cats.egreso).filter((c) => c !== 'canje_saldo').map((c) => porMov['egreso|' + c]).filter(Boolean));
     const comisionesTuu = fila('Comisiones TUU (ventas)');
     // Cada comisión en el mes en que se descuenta: la del contado con la venta, la de cada cuota TUU cuando llega.
     data().ventas.filter((v) => !v.anulada).forEach((v) => {
@@ -137,7 +138,9 @@
       celda: (m) => '<strong class="' + (m.anulado || m.porAbonar ? 'muted' : m.tipo === 'ingreso' ? 'text-success' : '') + '">' + (m.tipo === 'ingreso' ? '+' : '−') + fmt.money(m.monto) + '</strong>' + (m.anulado ? '<div class="cell-dim">anulado</div>' : '') },
   ];
   /** Ingresos de ventas como filas del libro (solo lectura): lo pagado al vender (neto de la comisión del medio de pago) y los abonos. */
-  const CUENTA_MEDIO = { efectivo: 'Caja (efectivo)', transferencia: 'Banco', debito: 'TUU', credito: 'TUU' };
+  const CUENTA_MEDIO = { efectivo: 'Caja (efectivo)', transferencia: 'Banco', debito: 'TUU', credito: 'TUU', saldo: 'Saldo a favor (crédito tienda)' };
+  // Lo que se mueve en la cuenta "Saldo a favor" (crédito en tienda) no es dinero: no suma ni resta al saldo.
+  const esSaldoFavor = (m) => m.cuentaLabel === CUENTA_MEDIO.saldo;
   const esCuota = (c) => /^Cuota \d+\/\d+ TUU/.test(c.notas || '');
   /** Comisión de la venta sin la de sus cuotas TUU ya llegadas (esas se descuentan en la fecha de cada cuota). */
   const comisionContado = (v) => Math.max(0, (v.comision || 0) - v.cobros.filter(esCuota).reduce((t, c) => t + (c.comision || 0), 0));
@@ -210,6 +213,7 @@
     (data().movimientos || []).concat(movsVentas()).forEach((m) => {
       if (m.anulado) return;
       if (m.porAbonar) return;
+      if (esSaldoFavor(m)) return;
       sumar(CUENTA[m.cuentaLabel], m.tipo === 'ingreso' ? m.monto : -m.monto);
     });
     data().ventas.forEach((v) => { if (!v.anulada && v.saldo > 0) { r.porCobrar += v.saldo; r.nPorCobrar++; } });
@@ -222,10 +226,11 @@
       (c.tickets || []).filter((t) => t.estado === 'abierto').forEach((t) => {
         a.tickets++;
         if (t.tipo === 'egreso') {
-          a[t.cuenta === 'banco' ? 'banco' : 'efectivo'] -= t.total;
+          if (t.cuenta !== 'saldo') a[t.cuenta === 'banco' ? 'banco' : 'efectivo'] -= t.total;
           return;
         }
         t.pagos.forEach((p) => {
+          if (p.medio === 'saldo') return;   // crédito en tienda: no entra dinero
           if (p.medio === 'efectivo') a.efectivo += p.monto;
           else if (p.medio === 'transferencia') a.banco += p.monto;
           else if (p.medio === 'pendiente') { r.porCobrar += p.monto; r.nPorCobrar++; }
@@ -678,7 +683,7 @@
         '<div class="page-head"><div><h1>Finanzas</h1><p>Resumen mensual del negocio y libro de movimientos: aportes, gastos, pagos al SII y compras por monto.</p></div>' +
         '<div class="btn-row"><div class="select-input"><select data-filter="finanzas.anio" aria-label="Año">' + GS.options(anios(), f.anio) + '</select></div>' +
         (GS.puede('operador') ? '<button class="btn" data-action="nuevoMovimiento">' + GS.icon('plus', 2.4) + 'Nuevo movimiento</button>' : '') + '</div></div>' +
-        '<div class="tabs">' + tab('movimientos', 'Movimientos') + tab('cobrar', 'Cuentas por cobrar' + (GS.cuentasPorCobrar().length ? ' <span class="pill soon">' + fmt.money(GS.cuentasPorCobrar().reduce((t, x) => t + x.total, 0)) + '</span>' : '')) + tab('creditos', 'Créditos' + (creditosVigentes().length ? ' <span class="pill soon">' + fmt.money(creditosVigentes().reduce((t, x) => t + x.porPagar, 0)) + '</span>' : '')) + tab('pagarClientes', 'Por pagar a clientes' + (GS.comprasClientes().some((x) => x.saldo > 0) ? ' <span class="pill soon">' + fmt.money(GS.comprasClientes().reduce((t, x) => t + Math.max(0, x.saldo), 0)) + '</span>' : '')) + tab('prestamos', 'Préstamos por pagar' + (prestamosPorPagar() ? ' <span class="pill soon">' + fmt.money(prestamosPorPagar()) + '</span>' : '')) + tab('resumen', 'Resumen mensual') + '</div>' +
+        '<div class="tabs">' + tab('movimientos', 'Movimientos') + tab('cobrar', 'Cuentas por cobrar' + (GS.cuentasPorCobrar().length ? ' <span class="pill soon">' + fmt.money(GS.cuentasPorCobrar().reduce((t, x) => t + x.total, 0)) + '</span>' : '')) + tab('creditos', 'Créditos' + (creditosVigentes().length ? ' <span class="pill soon">' + fmt.money(creditosVigentes().reduce((t, x) => t + x.porPagar, 0)) + '</span>' : '')) + tab('saldoFavor', 'Saldo a favor' + (GS.saldosFavor().some((x) => x.saldo > 0) ? ' <span class="pill soon">' + fmt.money(GS.saldosFavor().reduce((t, x) => t + Math.max(0, x.saldo), 0)) + '</span>' : '')) + tab('pagarClientes', 'Por pagar a clientes' + (GS.comprasClientes().some((x) => x.saldo > 0) ? ' <span class="pill soon">' + fmt.money(GS.comprasClientes().reduce((t, x) => t + Math.max(0, x.saldo), 0)) + '</span>' : '')) + tab('prestamos', 'Préstamos por pagar' + (prestamosPorPagar() ? ' <span class="pill soon">' + fmt.money(prestamosPorPagar()) + '</span>' : '')) + tab('resumen', 'Resumen mensual') + '</div>' +
         '<div id="fin-cuerpo"></div>';
       this.update();
     },
@@ -701,7 +706,7 @@
         const nv = rows.filter((m) => m.venta).length;
         // Resumen de lo visible (respeta el buscador y los filtros de columna); los anulados no cuentan.
         // Lo que TUU aún no abona (ventas de la caja sin informe) no suma al saldo: se ve en Caja → Abonos TUU y en el Dashboard.
-        const vivos = rows.filter((m) => !m.anulado && !m.porAbonar);
+        const vivos = rows.filter((m) => !m.anulado && !m.porAbonar && !esSaldoFavor(m));
         const suma = (t) => vivos.filter((m) => m.tipo === t).reduce((a, m) => a + m.monto, 0);
         const ing = suma('ingreso');
         const egr = suma('egreso');
@@ -732,6 +737,7 @@
       if (f.tab === 'cobrar') { cuerpo.innerHTML = GS.tablaPorCobrar(); return; }
       if (f.tab === 'prestamos') { cuerpo.innerHTML = GS.tablaPrestamos(); return; }
       // Lo que se les debe a clientes: compras de singles en abonos y pagos a jueces que quedaron como deuda.
+      if (f.tab === 'saldoFavor') { cuerpo.innerHTML = GS.tablaSaldosFavor(); return; }
       if (f.tab === 'pagarClientes') { cuerpo.innerHTML = GS.comprasClientes().length ? GS.tablaComprasClientes() : GS.empty('Nada por pagar', 'Aquí aparecen las compras a clientes en abonos y los pagos a jueces que quedan como deuda.', 'finanzas'); return; }
       if (f.tab === 'creditos') { cuerpo.innerHTML = vistaCreditos(); return; }
       const r = resumen(anio);
@@ -846,6 +852,51 @@
   /* ---------- compras a clientes por pagar (singles comprados en abonos) ---------- */
 
   GS.comprasClientes = () => data().comprasClientes || [];
+
+  /* ---------- saldo a favor de clientes (crédito en tienda) ---------- */
+
+  GS.saldosFavor = () => data().saldosFavor || [];
+  GS.saldoFavorDe = (nombre) => { const n = GS.norm(String(nombre || '').trim()); return n ? GS.saldosFavor().find((x) => GS.norm(x.cliente) === n) || null : null; };
+  const TIPO_SF = { carga: 'Compra de singles', uso: 'Usado en compra', canje: 'Canjeado en dinero' };
+  const abiertosSf = new Set();
+  GS.actions.verSaldoFavor = (id) => { if (abiertosSf.has(id)) abiertosSf.delete(id); else abiertosSf.add(id); GS.render(); };
+  GS.tablaSaldosFavor = () => {
+    const lista = GS.saldosFavor();
+    if (!lista.length) return GS.empty('Nadie tiene saldo a favor', 'En la caja, "Compra / gasto" → Compra de singles → Pagado desde "Saldo a favor".', 'clientes');
+    const op = GS.puede('operador');
+    const total = lista.reduce((t, x) => t + Math.max(0, x.saldo), 0);
+    return '<div class="table-wrap"><table class="data-table" style="min-width:0"><thead><tr><th></th><th>Cliente</th><th class="right">Cargado</th><th class="right">Usado / canjeado</th><th class="right">Saldo a favor</th><th></th></tr></thead><tbody>' +
+      lista.map((x) => {
+        const open = abiertosSf.has(x.clienteId);
+        return '<tr class="fila-compra' + (open ? ' abierta' : '') + (x.saldo > 0 ? '' : ' row-muted') + '" data-action="verSaldoFavor" data-id="' + esc(x.clienteId) + '"><td><span class="chev">' + (open ? '▾' : '▸') + '</span></td>' +
+          '<td class="cell-strong">' + esc(x.cliente) + (x.enCaja ? '<div class="cell-dim">' + (x.enCaja > 0 ? '+' : '−') + fmt.money(Math.abs(x.enCaja)) + ' en la caja abierta</div>' : '') + '</td>' +
+          '<td class="cell-num right">' + fmt.money(x.cargado) + '</td><td class="cell-num right">' + (x.usado ? '−' + fmt.money(x.usado) : '—') + '</td>' +
+          '<td class="cell-num right"><strong class="' + (x.saldo > 0 ? 'text-success' : 'muted') + '">' + fmt.money(x.saldo) + '</strong></td>' +
+          '<td>' + (op && x.saldo - Math.max(0, x.enCaja) > 0 ? '<button class="btn small ghost" data-action="canjearSaldo" data-id="' + esc(x.clienteId) + '" title="Devolverle el saldo en dinero">Canjear por dinero</button>' : '') + '</td></tr>' +
+          (open ? '<tr class="detalle-row"><td colspan="6"><div class="detalle-compra"><table class="mini-table"><thead><tr><th>Fecha</th><th>Movimiento</th><th>Referencia</th><th class="right">Monto</th></tr></thead><tbody>' +
+            (x.movimientos.length ? x.movimientos.map((m) => '<tr><td class="nowrap">' + fmt.date(m.fecha) + '</td><td>' + esc(TIPO_SF[m.tipo] || m.tipo) + (m.notas ? '<div class="cell-dim">' + esc(m.notas) + '</div>' : '') + '</td>' +
+              '<td class="cell-dim">' + esc([m.ticketId, m.referencia].filter(Boolean).join(' · ')) + '</td><td class="cell-num right"><strong class="' + (m.monto > 0 ? 'text-success' : '') + '">' + (m.monto > 0 ? '+' : '−') + fmt.money(Math.abs(m.monto)) + '</strong></td></tr>').join('')
+              : '<tr><td colspan="4" class="muted">Todo está en la caja abierta (se registra al cerrarla).</td></tr>') +
+            '</tbody></table></div></td></tr>' : '');
+      }).join('') +
+      '</tbody><tfoot><tr><td colspan="4" class="right">Total saldo a favor</td><td class="cell-num right"><strong>' + fmt.money(total) + '</strong></td><td></td></tr></tfoot></table></div>' +
+      '<p class="table-note">Crédito en tienda de los clientes (1 a 1, sin vencimiento): se carga al comprarles singles con saldo a favor y se usa en la caja con el medio de pago "Saldo a favor", en cualquier cosa. No es dinero: no suma ni resta al saldo disponible. Si se canjea en dinero, sale de caja o banco.</p>';
+  };
+  GS.actions.canjearSaldo = (clienteId) => {
+    const x = GS.saldosFavor().find((s) => s.clienteId === clienteId);
+    if (!x) return;
+    const max = x.saldo - Math.max(0, x.enCaja);
+    GS.formModal({
+      title: 'Canjear saldo a favor · ' + x.cliente,
+      submitLabel: 'Canjear',
+      fields: () => '<p class="hint" style="margin-top:0;">' + esc(x.cliente) + ' tiene <strong>' + fmt.money(x.saldo) + '</strong> de saldo a favor. Se le devuelve en dinero y su saldo baja.</p>' +
+        '<div class="form-grid"><div class="form-field"><label>Monto *</label><input type="number" name="monto" min="1" max="' + max + '" step="1" value="' + max + '"></div>' +
+        '<div class="form-field"><label>Fecha *</label><input type="date" name="fecha" value="' + esc(data().hoy) + '"></div>' +
+        '<div class="form-field"><label>Pagado desde</label><select name="cuenta">' + GS.options([{ value: 'caja', label: 'Caja (efectivo)' }, { value: 'banco', label: 'Banco (transferencia)' }], 'caja') + '</select></div>' +
+        '<div class="form-field"><label>Notas</label><input name="notas" maxlength="200"></div></div>',
+      onSubmit: (v) => GS.mutate('canjearSaldo', Object.assign({ clienteId: clienteId }, v), (r) => 'Saldo canjeado · a ' + r.cliente + ' le quedan ' + fmt.money(r.queda)),
+    });
+  };
   // Lo que se les debe a clientes, consolidado por cliente (como Cuentas por cobrar): al pinchar, el detalle de cada deuda.
   const abiertosCcl = new Set();
   GS.actions.verDeudaCcl = (clave) => { if (abiertosCcl.has(clave)) abiertosCcl.delete(clave); else abiertosCcl.add(clave); GS.render(); };
