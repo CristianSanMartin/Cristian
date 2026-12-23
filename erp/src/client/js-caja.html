@@ -86,7 +86,7 @@
         '<div class="page-head"><div><h1>Caja del día</h1><p>Registra cada atención como un ticket durante el día. Al cerrar la caja, todo pasa a Ventas, Inventario y Finanzas.</p></div>' +
         '<div class="btn-row"><div class="select-input"><select data-filter="caja.caja" aria-label="Caja">' +
           GS.options(cajas().map((x) => ({ value: x.id, label: fmt.date(x.fecha) + (x.estado === 'abierta' ? ' · abierta' : ' · cerrada') })), c ? c.id : '') + '</select></div>' +
-        (op ? '<button class="btn ghost" data-action="abrirCajaFecha" title="Para poner al día una caja de un día anterior">Abrir otra fecha</button>' : '') +
+        (op && !GS.esVendedor() ? '<button class="btn ghost" data-action="abrirCajaFecha" title="Para poner al día una caja de un día anterior">Abrir otra fecha</button>' : '') +
         (op && !cajas().some((x) => x.id === hoyId) ? '<button class="btn" data-action="abrirCaja">' + GS.icon('plus', 2.4) + 'Abrir caja de hoy</button>' : '') + '</div></div>' +
         (atrasadas.length ? '<div class="notice warn">Hay ' + (atrasadas.length === 1 ? 'una caja sin cerrar' : atrasadas.length + ' cajas sin cerrar') + ': ' +
           atrasadas.map((x) => '<a href="#" data-action="verCaja" data-id="' + esc(x.id) + '">' + fmt.date(x.fecha) + ' (' + vivos(x).length + ' tickets)</a>').join(', ') +

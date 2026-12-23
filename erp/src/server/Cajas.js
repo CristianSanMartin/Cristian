@@ -22,6 +22,8 @@ const Cajas = {
   /** Abre la caja de una fecha (o devuelve la que ya existe). */
   abrir(p, user) {
     const fecha = Util.fecha(p.fecha || Util.hoy(), 'La fecha de la caja', { requerido: true });
+    // El vendedor solo abre la caja de hoy (las de otras fechas las pone al día un operador o administrador).
+    if (user && user.rol === 'vendedor' && fecha !== Util.hoy()) throw new AppError('Como vendedor solo puedes abrir la caja de hoy.', 'SIN_PERMISO');
     const id = Cajas.idDe(fecha);
     const existe = Db.get('Cajas', id);
     if (existe) {

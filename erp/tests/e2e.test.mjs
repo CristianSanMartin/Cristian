@@ -1643,7 +1643,7 @@ test("rol vendedor: caja, inventario, torneos y clientes, sin costos ni finanzas
     assert.deepEqual(await page.locator(".tabs .tab").evaluateAll((els) => els.map((e) => e.textContent.trim())), ["Caja"]);
     if (await page.locator('[data-action="abrirCaja"]').count()) { await page.click('[data-action="abrirCaja"]'); await page.waitForSelector('[data-action="nuevoTicket"]'); }
     assert.equal(await page.locator('[data-action="nuevaSalidaCaja"]').count(), 1);
-    assert.equal(await page.locator('[data-action="anularTicket"], [data-action="cerrarCaja"]').count(), 0);
+    assert.equal(await page.locator('[data-action="anularTicket"], [data-action="cerrarCaja"], [data-action="abrirCajaFecha"]').count(), 0);
     // Inventario: sin costos ni ganancias; el lápiz cambia solo el precio
     await page.click('[data-nav="inventario"]');
     const cab = await page.textContent("#inv-thead");
@@ -1670,6 +1670,9 @@ test("rol vendedor: caja, inventario, torneos y clientes, sin costos ni finanzas
     }
     await page.click('[data-action="tab"][data-id="torneos.story"]');
     await page.click('[data-nav="clientes"]');
+    const cabC = await page.textContent("#cl-thead");
+    assert.match(cabC, /Nombre/);
+    assert.doesNotMatch(cabC, /Compras|Total gastado|Deuda|Última compra/);
     // Si intenta ir a Finanzas, vuelve a la caja
     await page.evaluate(() => GS.go("finanzas"));
     assert.equal(await page.locator("#topbar-title").textContent(), "Caja del día");

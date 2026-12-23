@@ -1962,7 +1962,9 @@ test("vendedor: vende, edita tickets, cambia precios y maneja torneos; no ve cos
   const s = createServer();
   const { prods } = conInventario(s);
   s.ok("guardarUsuario", { email: "vende@gsprime.cl", nombre: "Vende", rol: "vendedor" });
-  const caja = s.as("vende@gsprime.cl").ok("abrirCaja", { fecha: "2026-10-12" }).result;
+  assert.equal(s.as("vende@gsprime.cl").call("abrirCaja", { fecha: "2026-10-12" }).code, "SIN_PERMISO", "solo la caja de hoy");
+  const caja = s.as("admin@gsprime.cl").ok("abrirCaja", { fecha: "2026-10-12" }).result;
+  s.as("vende@gsprime.cl");
   const precio = s.ok("bootstrap").data.productos.find(p => p.id === prods.miniTin.id).precio;
   const t = s.ok("guardarTicket", { cajaId: caja.id, cliente: "Juan Pérez", lineas: [{ productoId: prods.miniTin.id, cantidad: 1 }], pagos: [{ medio: "efectivo", monto: precio }] }).result;
   s.ok("guardarTicket", { id: t.id, cajaId: caja.id, cliente: "Juan Pérez", lineas: [{ productoId: prods.miniTin.id, cantidad: 2 }], pagos: [{ medio: "efectivo", monto: precio * 2 }] });

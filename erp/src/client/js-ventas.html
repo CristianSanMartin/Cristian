@@ -728,6 +728,8 @@
     return data().clientes.filter((c) => !q || GS.norm([c.id, c.nombre, c.idPokemon, c.telefono, c.instagram].join(' ')).includes(q));
   };
   GS.tablaRegistrar('clientes', { filas: clientesBuscados, columnas: colsClientes, alCambiar: () => GS.views.clientes.update() });
+  // El vendedor no ve compras, total gastado, deuda ni última compra.
+  const colsCliVis = () => (GS.esVendedor() ? colsClientes.filter((c) => ['compras', 'total', 'deuda', 'ultima'].indexOf(c.id) === -1) : colsClientes);
 
   const clientesAbiertos = new Set();
 
@@ -759,6 +761,8 @@
     // Saldo a favor (crédito en tienda) del cliente.
     const sf = (GS.saldosFavor ? GS.saldosFavor() : []).find((x) => x.clienteId === c.id);
     const saldoFav = sf && sf.saldo ? '<p class="table-note"><strong>Saldo a favor:</strong> <span class="text-success">' + fmt.money(sf.saldo) + '</span> en crédito de tienda (se usa en la caja con el medio de pago "Saldo a favor").</p>' : '';
+    // El vendedor no ve deudas ni historial de compras del cliente (solo su saldo a favor).
+    if (GS.esVendedor()) return '<div class="detalle-compra">' + (saldoFav || '<p class="muted">Sin saldo a favor.</p>') + '</div>';
     return '<div class="detalle-compra">' + saldoFav + deuda + historial + '</div>';
   }
 
@@ -777,14 +781,15 @@
     update() {
       const rows = GS.tablaAplicar('clientes', clientesBuscados(), colsClientes);
       const op = GS.puede('operador');
-      const n = colsClientes.length + 2;
-      document.getElementById('cl-thead').innerHTML = '<th></th>' + GS.tablaEncabezado('clientes', colsClientes) + '<th></th>';
+      const cols = colsCliVis();
+      const n = cols.length + 2;
+      document.getElementById('cl-thead').innerHTML = '<th></th>' + GS.tablaEncabezado('clientes', cols) + '<th></th>';
       document.getElementById('cl-tbody').innerHTML = rows.length
         ? rows.map((c) => {
           const open = clientesAbiertos.has(c.id);
           return '<tr class="fila-compra' + (open ? ' abierta' : '') + (c.activo ? '' : ' row-muted') + '" data-action="verCliente" data-id="' + esc(c.id) + '">' +
             '<td><span class="chev">' + (open ? '▾' : '▸') + '</span></td>' +
-            colsClientes.map((col) => '<td class="' + (col.right ? 'cell-num right' : '') + '">' + col.celda(c) + '</td>').join('') +
+            cols.map((col) => '<td class="' + (col.right ? 'cell-num right' : '') + '">' + col.celda(c) + '</td>').join('') +
             '<td><div class="row-actions">' + (op ? GS.iconBtn('editarCliente', c.id, 'edit', 'Editar') : '') + '</div></td></tr>' +
             (open ? '<tr class="detalle-row"><td colspan="' + n + '">' + detalleCliente(c) + '</td></tr>' : '');
         }).join('')
@@ -794,7 +799,7 @@
       document.querySelectorAll('#cl-tbody .abono-form').forEach((form) => {
         GS.bindForm(form, async (v) => { await GS.mutate('registrarCobro', Object.assign({ ventaId: form.dataset.venta }, v), 'Abono registrado'); });
       });
-      const deudores = data().clientes.filter((c) => c.deuda > 0);
+      const deudores = GS.esVendedor() ? [] : data().clientes.filter((c) => c.deuda > 0);
       document.getElementById('cl-resumen').innerHTML = deudores.length
         ? '<div class="notice">' + GS.icon('money') + ' <strong>' + deudores.length + (deudores.length === 1 ? ' cliente debe' : ' clientes deben') + ' ' + fmt.money(deudores.reduce((t, c) => t + c.deuda, 0)) + '</strong>: ' +
           deudores.map((c) => esc(c.nombre) + ' (' + fmt.money(c.deuda) + ')').join(', ') + '.' + (GS.esVendedor() ? ' Se cobran en la Caja con "Buscar deuda".' : ' <a href="#" data-action="irCuentasPorCobrar">Ver cuentas por cobrar →</a>') + '</div>'
