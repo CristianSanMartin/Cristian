@@ -2071,3 +2071,14 @@ test("pago al juez: por participante o fijo, en efectivo (caja) o como deuda por
   assert.ok(r.ticket && !r.deuda);
   assert.ok(!s.ok("bootstrap").data.comprasClientes.some(x => x.id === dd), "deuda anulada");
 });
+
+test("usuarios: el administrador elimina un usuario (no a sí mismo ni al último admin)", () => {
+  const s = createServer();
+  s.ok("guardarUsuario", { email: "vende@gsprime.cl", nombre: "Vende", rol: "vendedor" });
+  assert.match(errorDe(s.call("eliminarUsuario", { email: "admin@gsprime.cl" })), /propia cuenta/);
+  assert.equal(s.as("vende@gsprime.cl").call("eliminarUsuario", { email: "admin@gsprime.cl" }).code, "SIN_PERMISO");
+  s.as("admin@gsprime.cl").ok("eliminarUsuario", { email: "vende@gsprime.cl" });
+  assert.ok(!s.ok("bootstrap").data.usuarios.some(u => u.email === "vende@gsprime.cl"));
+  assert.equal(s.as("vende@gsprime.cl").call("bootstrap").code, "NO_AUTORIZADO");
+  assert.match(errorDe(s.as("admin@gsprime.cl").call("eliminarUsuario", { email: "nadie@gsprime.cl" })), /no existe/);
+});

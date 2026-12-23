@@ -139,6 +139,7 @@ function rutas_() {
 
 
     guardarUsuario: { rol: 'admin', write: true, fn: Usuarios.guardar },
+    eliminarUsuario: { rol: 'admin', write: true, fn: Usuarios.eliminar },
   };
 }
 

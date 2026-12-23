@@ -154,13 +154,24 @@
         '<div class="form-field"><label>Rol</label><select name="rol">' + GS.options(Object.keys(ROL_LABEL), u.rol, ROL_LABEL) + '</select></div>' +
         '<div class="form-field full"><label class="check"><input type="checkbox" name="activo"' + (u.activo ? ' checked' : '') + '> Usuario activo</label></div>' +
         '</div>' +
-        (nuevo ? '<div class="notice">Recuerda compartir la planilla del ERP con este correo (permiso de edición).</div>' : ''),
+        (nuevo ? '<div class="notice">Recuerda compartir la planilla del ERP con este correo (permiso de edición).</div>' : '') +
+        (!nuevo && u.email !== data().user.email ? '<div class="btn-row" style="margin-top:4px;"><button type="button" class="btn small ghost text-danger" data-action="eliminarUsuario" data-id="' + esc(u.email) + '">' + GS.icon('trash') + 'Eliminar usuario</button></div>' : ''),
       onSubmit: (v) => GS.mutate('guardarUsuario', v, 'Usuario guardado').then(() => { auditoria = null; }),
     });
   }
 
   GS.actions.nuevoUsuario = () => usuarioForm(null);
   GS.actions.editarUsuario = (email) => usuarioForm(data().usuarios.find((u) => u.email === email));
+  GS.actions.eliminarUsuario = (email) => {
+    const u = data().usuarios.find((x) => x.email === email);
+    if (!u) return;
+    GS.confirm({
+      title: 'Eliminar usuario', danger: true, confirmLabel: 'Eliminar',
+      message: '¿Eliminar a <strong>' + esc(u.nombre || u.email) + '</strong> (' + esc(u.email) + ')? Ya no podrá entrar al ERP. Lo que registró se mantiene con su correo. ' +
+        'Si solo quieres bloquearlo por un tiempo, desmarca "Usuario activo". Recuerda también quitarle el acceso a la planilla en Google Drive.',
+      onConfirm: () => GS.mutate('eliminarUsuario', { email: email }, (r) => (r.nombre || r.email) + ' eliminado').then(() => { auditoria = null; GS.closeModals(); }),
+    });
+  };
 
   /* ---------- módulos próximos ---------- */
 
