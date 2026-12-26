@@ -70,6 +70,20 @@
     return grupos.map((g) => data().catalogos.mediosCaja[g.medio] + ' ' + fmt.money(g.monto) + (g.cuotas > 1 ? ' en ' + g.cuotas + ' cuotas' : '') + (g.n > 1 ? ' (' + g.n + ' pagos)' : '')).join(' + ');
   };
 
+  /**
+   * Ticket ya pasado con pago pendiente: el pago del ticket queda como se registró ese día, pero la deuda se paga
+   * después en su venta. Aquí se muestra cómo va: "pagada el …" o "debe $…".
+   */
+  const estadoDeuda = (t) => {
+    if (t.estado !== 'pasado' || !t.pagos.some((p) => p.medio === 'pendiente')) return '';
+    const ventas = (t.documentos || []).map((id) => data().ventas.find((v) => v.id === id)).filter((v) => v && !v.anulada);
+    if (!ventas.length) return '';
+    const debe = ventas.reduce((s, v) => s + Math.max(0, v.saldo || 0), 0);
+    if (debe > 0) return '<div><span class="badge st-parcial" title="Se cobra con Buscar deuda en un ticket o con Abonar en Finanzas">debe ' + fmt.money(debe) + '</span></div>';
+    const ultimo = ventas.reduce((f, v) => (v.cobros || []).reduce((g, c) => (c.fecha > g ? c.fecha : g), f), '');
+    return '<div><span class="badge st-ok">deuda pagada' + (ultimo ? ' el ' + fmt.date(ultimo) : '') + '</span></div>';
+  };
+
   /** Montos escritos o pegados: "8000 25.000, 12500" → [8000, 25000, 12500]. */
   GS.leerMontos = (txt) => String(txt || '').replace(/\$/g, '').split(/[\s;]+/).filter(Boolean)
     .reduce((a, tok) => a.concat(/,/.test(tok) && !/^\d{1,3}(,\d{3})+$/.test(tok) ? tok.split(',') : [tok]), [])
@@ -139,7 +153,7 @@
           '<td>' + esc(clienteTk(t)) + (t.canal && t.canal !== 'Tienda' ? '<div class="cell-dim">' + esc(t.canal + (t.evento ? ' · ' + t.evento : '')) + '</div>' : '') + '</td>' +
           '<td>' + t.lineas.map((l) => '<div>' + esc(lineaTexto(l)) + (l.productoId && l.precio < l.precioLista ? ' <span class="cell-dim">(−' + fmt.money((l.precioLista - l.precio) * l.cantidad) + ')</span>' : '') + '</div>').join('') +
             (t.documentos.length ? '<div class="cell-dim">→ ' + t.documentos.map(esc).join(', ') + '</div>' : '') + (t.notas ? '<div class="cell-dim">' + esc(t.notas) + '</div>' : '') + '</td>' +
-          '<td class="cell-dim">' + esc(pagosTexto(t)) + '</td>' +
+          '<td class="cell-dim">' + esc(pagosTexto(t)) + estadoDeuda(t) + '</td>' +
           '<td class="cell-num right"><strong>' + (t.tipo === 'egreso' ? '−' : '') + fmt.money(t.total) + '</strong></td>' +
           '<td class="cell-dim">' + esc(String(t.creadoPor || '').split('@')[0]) + '</td>' +
           '<td><div class="row-actions">' + (abierta && op && t.estado === 'abierto' ? GS.iconBtn('editarTicket', t.id, 'edit', 'Editar') + (GS.esVendedor() ? '' : GS.iconBtn('anularTicket', t.id, 'trash', 'Anular', 'danger')) : '') +

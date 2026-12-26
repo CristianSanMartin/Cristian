@@ -1857,3 +1857,30 @@ test("dashboard: 'Replegar todo' cierra las listas abiertas de Dinero", { skip }
     await browser.close();
   }
 });
+
+test("caja: un ticket pasado con pago pendiente muestra si la deuda ya se pagó", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    const tid = await page.evaluate(async () => {
+      const caja = (await GS.api("abrirCaja", { fecha: "2025-06-14" })).result;
+      const t = (await GS.api("guardarTicket", { cajaId: caja.id, cliente: "Deudor Caja", lineas: [{ categoria: "Singles", monto: 4500 }], pagos: [{ medio: "pendiente", monto: 4500 }] })).result;
+      const r = await GS.api("cerrarCaja", { id: caja.id });
+      GS.setData(r.data);
+      GS.filters("caja", { caja: "", tab: "caja" }).caja = caja.id;
+      GS.go("caja");
+      return t.id;
+    });
+    const fila = page.locator("#caja-cuerpo tr", { hasText: "Deudor Caja" });
+    assert.match(await fila.textContent(), /Pendiente \(deuda\) \$4\.500.*debe \$4\.500/s);
+    await page.evaluate(async (tid) => {
+      const t = GS.state.data.cajas.flatMap((c) => c.tickets).find((x) => x.id === tid);
+      const r = await GS.api("registrarCobro", { ventaId: t.documentos[0], monto: 4500, fecha: "2025-06-20", medioPago: "efectivo" });
+      GS.setData(r.data); GS.render();
+    }, tid);
+    assert.match(await page.locator("#caja-cuerpo tr", { hasText: "Deudor Caja" }).textContent(), /deuda pagada el 20-06-2025/);
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});
