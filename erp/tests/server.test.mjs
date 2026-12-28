@@ -2150,20 +2150,31 @@ test("por pagar a clientes: el administrador anula una deuda (y sus abonos); las
   assert.match(errorDe(s.call("anularCompraCliente", { id: dj })), /desde el torneo/);
 });
 
-test("pago con cartas: la venta queda pagada y se registra sola la compra de singles al cliente, sin mover dinero", () => {
+test("pago con cartas: la venta queda pagada y la compra de singles aparece en la caja (y en Finanzas), sin mover dinero", () => {
   const s = createServer();
   const caja = s.ok("abrirCaja", { fecha: "2026-10-12" }).result;
   assert.match(errorDe(s.call("guardarTicket", { cajaId: caja.id, lineas: [{ categoria: "Torneo", monto: 8000 }], pagos: [{ medio: "cartas", monto: 8000 }] })), /nombre del cliente/);
   const t = s.ok("guardarTicket", { cajaId: caja.id, cliente: "Ana Rojas", lineas: [{ categoria: "Torneo", monto: 8000 }], pagos: [{ medio: "cartas", monto: 8000 }] }).result;
+  const compras = () => s.ok("bootstrap").data.cajas.find(c => c.id === caja.id).tickets.filter(x => x.tipo === "egreso" && x.estado !== "anulado");
+  assert.equal(compras().length, 1, "la compra se ve en la caja del día");
+  assert.deepEqual([compras()[0].cuenta, compras()[0].total, compras()[0].cliente, compras()[0].lineas[0].categoria], ["cartas", 8000, "Ana Rojas", "compra_singles"]);
+  // Editar la venta ajusta la compra; sin cartas, la compra se anula
+  s.ok("guardarTicket", { id: t.id, cajaId: caja.id, cliente: "Ana Rojas", lineas: [{ categoria: "Torneo", monto: 8000 }], pagos: [{ medio: "cartas", monto: 5000 }, { medio: "efectivo", monto: 3000 }] });
+  assert.deepEqual(compras().map(x => x.total), [5000]);
+  s.ok("guardarTicket", { id: t.id, cajaId: caja.id, cliente: "Ana Rojas", lineas: [{ categoria: "Torneo", monto: 8000 }], pagos: [{ medio: "efectivo", monto: 8000 }] });
+  assert.equal(compras().length, 0);
+  s.ok("guardarTicket", { id: t.id, cajaId: caja.id, cliente: "Ana Rojas", lineas: [{ categoria: "Torneo", monto: 8000 }], pagos: [{ medio: "cartas", monto: 8000 }] });
+  assert.equal(compras().length, 1);
   s.ok("cerrarCaja", { id: caja.id });
-  let d = s.ok("bootstrap").data;
+  const d = s.ok("bootstrap").data;
   const v = d.ventas.find(x => /Ticket TK-20261012-01/.test(x.notas));
   assert.deepEqual([v.medioPago, v.saldo, v.total], ["cartas", 0, 8000]);
-  const mov = d.movimientos.find(m => m.referencia === t.id);
-  assert.deepEqual([mov.categoria, mov.cuenta, mov.monto, mov.subcategoria], ["compra", "cartas", 8000, "Singles · Ana Rojas · pago con cartas"]);
-  // Volver a abrir el ticket deshace la compra
-  s.ok("reabrirCaja", { id: caja.id });
-  s.ok("volverTicket", { id: t.id });
-  d = s.ok("bootstrap").data;
-  assert.equal(d.movimientos.find(m => m.id === mov.id).anulado, true);
+  const mov = d.movimientos.find(m => m.categoria === "compra" && m.cuenta === "cartas" && !m.anulado);
+  assert.deepEqual([mov.monto, mov.subcategoria], [8000, "Singles · Ana Rojas · Pago con cartas (TK-20261012-01)"]);
+  assert.equal(d.movimientos.filter(m => m.cuenta === "cartas" && !m.anulado).length, 1, "una sola compra");
+  // Anular la venta (en una caja abierta) anula su compra
+  const caja2 = s.ok("abrirCaja", { fecha: "2026-10-13" }).result;
+  const t2 = s.ok("guardarTicket", { cajaId: caja2.id, cliente: "Beto", lineas: [{ categoria: "Singles", monto: 3000 }], pagos: [{ medio: "cartas", monto: 3000 }] }).result;
+  s.ok("anularTicket", { id: t2.id });
+  assert.equal(s.ok("bootstrap").data.cajas.find(c => c.id === caja2.id).tickets.filter(x => x.tipo === "egreso" && x.estado === "abierto").length, 0);
 });

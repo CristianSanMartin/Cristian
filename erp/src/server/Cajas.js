@@ -74,6 +74,7 @@ const Cajas = {
       const cuenta = p.cuenta ? Util.opcion(p.cuenta, 'La cuenta', Object.keys(CUENTAS)) : 'caja';
       // Con saldo a favor solo se pagan compras de singles (queda como crédito en tienda del cliente).
       if (cuenta === 'saldo' && categoria !== 'compra_singles') throw new AppError('Solo la compra de singles se puede pagar con saldo a favor.');
+      if (cuenta === 'cartas' && categoria !== 'compra_singles') throw new AppError('La cuenta "Pago con cartas" es solo para compras de singles.');
       return {
         tipo: tipo, cliente: vendedor, canal: '', evento: '', notas: notas, total: monto,
         cuenta: cuenta,
@@ -179,6 +180,7 @@ const Cajas = {
     if (actual) {
       Db.update('Caja_Tickets', actual.id, Object.assign(datos, Util.sello(user)));
       Audit.log(user, 'editar', 'Ticket', actual.id, { total: d.total });
+      if (d.tipo === 'venta') Cajas._compraCartas(caja, actual.id, user);
       return { id: actual.id };
     }
     const prefijo = 'TK-' + caja.fecha.replace(/-/g, '') + '-';
@@ -186,7 +188,30 @@ const Cajas = {
     const id = prefijo + String(n).padStart(2, '0');
     Db.insert('Caja_Tickets', Object.assign({ id: id, cajaId: caja.id, estado: 'abierto', documentos: '' }, datos, Util.sello(user, true)));
     Audit.log(user, 'crear', 'Ticket', id, { tipo: d.tipo, total: d.total });
+    if (d.tipo === 'venta') Cajas._compraCartas(caja, id, user);
     return { id: id };
+  },
+
+  /** Nota que enlaza la compra de singles de un pago con cartas con su ticket de venta. */
+  _notaCartas: (id) => 'Pago con cartas · ' + id,
+
+  /**
+   * Pago con cartas: el cliente paga (todo o parte) con cartas, o sea, se le compran singles por ese valor.
+   * La compra queda como su propio ticket en la caja del día (Compra de singles, cuenta "Pago con cartas", sin dinero),
+   * enlazado al ticket de venta: se crea, se ajusta o se anula solo cada vez que se guarda o anula la venta.
+   */
+  _compraCartas(caja, ventaId, user) {
+    const raw = Db.get('Caja_Tickets', ventaId);
+    const t = raw ? Cajas._leer(raw) : null;
+    const monto = t && t.estado === 'abierto' ? t.pagos.filter((g) => g.medio === 'cartas').reduce((a, g) => a + g.monto, 0) : 0;
+    const nota = Cajas._notaCartas(ventaId);
+    const compra = Db.all('Caja_Tickets').find((x) => x.cajaId === caja.id && x.tipo === 'egreso' && x.estado === 'abierto' && x.notas === nota);
+    if (!monto) {
+      if (compra) Db.update('Caja_Tickets', compra.id, Object.assign({ estado: 'anulado' }, Util.sello(user)));
+      return;
+    }
+    Cajas.guardarTicket({ id: compra ? compra.id : '', cajaId: caja.id, tipo: 'egreso', cuenta: 'cartas', cliente: t.cliente, notas: nota,
+      lineas: [{ categoria: 'compra_singles', descripcion: 'Pago con cartas (' + ventaId + ')', monto: monto }] }, user);
   },
 
   /**
@@ -205,8 +230,6 @@ const Cajas = {
     const etiqueta = 'Ticket ' + t.id;
     let descuadres = [];
     SaldosFavor.deshacerTicket(t.id, user);   // cargas o usos de saldo a favor de su cierre
-    // La compra de singles de un pago con cartas se deshace (se vuelve a crear al cerrar).
-    Db.all('Finanzas').filter((m) => !m.anulado && m.referencia === t.id && m.cuenta === 'cartas').forEach((m) => Finanzas.anular({ id: m.id }, user));
     if (t.tipo === 'egreso') {
       t.documentos.forEach((id) => { const m = Db.get('Finanzas', id); if (m && !m.anulado) Finanzas.anular({ id: id }, user); });
     } else {
@@ -257,6 +280,7 @@ const Cajas = {
     if (t.estado !== 'abierto') throw new AppError('El ticket ' + t.id + ' ya no se puede anular.');
     Db.update('Caja_Tickets', t.id, Object.assign({ estado: 'anulado' }, Util.sello(user)));
     Audit.log(user, 'anular', 'Ticket', t.id, { total: t.total });
+    if (t.tipo === 'venta') Cajas._compraCartas(Db.get('Cajas', t.cajaId), t.id, user);
   },
 
   /**
@@ -300,6 +324,10 @@ const Cajas = {
       return o;
     }, {}));
     Audit.log(user, 'cobrar juntos', 'Ticket', base.id, { unidos: otros.map((t) => t.id).join(', '), cliente: cliente, total: total });
+    // Las compras por pago con cartas pasan al ticket que queda.
+    const cajaU = Db.get('Cajas', base.cajaId);
+    otros.forEach((t) => Cajas._compraCartas(cajaU, t.id, user));
+    Cajas._compraCartas(cajaU, base.id, user);
     return { id: base.id };
   },
 
@@ -404,15 +432,6 @@ const Cajas = {
           ids.push(v.id);
           ventaIds.push(v.id);
         });
-        // Pago con cartas: es una compra de singles al cliente por ese valor (sin dinero de por medio), así el costo
-        // queda en Finanzas como "Singles · cliente" y la venta como venta normal. Antes se hacía a mano (compra en efectivo
-        // + pago en efectivo).
-        const cartas = t.pagos.filter((g) => g.medio === 'cartas').reduce((a, g) => a + g.monto, 0);
-        if (cartas) {
-          Finanzas.guardar({ fecha: caja.fecha, tipo: 'egreso', categoria: 'compra', subcategoria: ('Singles · ' + t.cliente + ' · pago con cartas').slice(0, 120), monto: cartas,
-            cuenta: 'cartas', referencia: t.id, notas: 'Caja ' + caja.id + ' · cartas recibidas como pago' }, user);
-          nMovs++;
-        }
         // Lo pagado con saldo a favor baja el saldo del cliente (una fila por documento: venta o abono de deuda).
         x.docs.forEach((d) => {
           if (d.medios.saldo) SaldosFavor.registrar({ fecha: caja.fecha, clienteId: Clientes.resolver({ cliente: t.cliente }, user), tipo: 'uso', monto: -d.medios.saldo, ticketId: t.id, referencia: d.ventaId }, user);

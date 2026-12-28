@@ -450,7 +450,7 @@
             (suma === tot ? ' · <span class="text-success">pagos cuadrados</span>' : suma < tot ? ' · <span class="text-gold">faltan ' + fmt.money(tot - suma) + '</span>' : ' · <span class="text-danger">sobran ' + fmt.money(suma - tot) + '</span>');
           // Pago con cartas: se registra solo como compra de singles al cliente por ese valor.
           const conCartas = Array.from(filas).filter((f) => f.querySelector('[name="tkMedio"]').value === 'cartas').reduce((s2, f) => s2 + (Number(f.querySelector('[name="tkPagoMonto"]').value) || 0), 0);
-          if (conCartas) form.querySelector('[data-tk-cuadre]').innerHTML += '<br><span class="text-success">Pago con cartas: al cerrar la caja queda como compra de singles a ' +
+          if (conCartas) form.querySelector('[data-tk-cuadre]').innerHTML += '<br><span class="text-success">Pago con cartas: queda en la caja como compra de singles a ' +
             esc(form.elements.cliente.value.trim() || '(escribe el cliente)') + ' por ' + fmt.money(conCartas) + ' (sin dinero de por medio).</span>';
           // Saldo a favor del cliente escrito: cuánto tiene (sin contar lo que este mismo ticket ya usaba) y si alcanza.
           const sf = GS.saldoFavorDe(form.elements.cliente.value);
@@ -775,7 +775,7 @@
 
   /** Efectivo y transferencias de los tickets abiertos de una caja (lo que aún no suma al saldo). */
   const enEspera = (c) => (c ? c.tickets.filter((t) => t.estado === 'abierto').reduce((s, t) => s + (t.tipo === 'egreso'
-    ? (t.cuenta === 'saldo' ? 0 : -t.total) : t.pagos.reduce((a, p) => a + (p.medio === 'efectivo' || p.medio === 'transferencia' ? p.monto : 0), 0)), 0) : 0);
+    ? (t.cuenta === 'saldo' || t.cuenta === 'cartas' ? 0 : -t.total) : t.pagos.reduce((a, p) => a + (p.medio === 'efectivo' || p.medio === 'transferencia' ? p.monto : 0), 0)), 0) : 0);
   /** Número guardado como texto: vacío = sin dato. */
   const num = (v) => (v === '' || v == null ? null : Number(v));
   /**
@@ -785,14 +785,14 @@
   /** Compras y gastos pagados en efectivo ese día (tickets de salida con la caja + movimientos manuales en efectivo). */
   function salidasEfectivo(c) {
     let e = 0;
-    vivos(c).forEach((t) => { if (t.tipo === 'egreso' && t.cuenta !== 'banco' && t.cuenta !== 'saldo') e += t.total; });
+    vivos(c).forEach((t) => { if (t.tipo === 'egreso' && t.cuenta !== 'banco' && t.cuenta !== 'saldo' && t.cuenta !== 'cartas') e += t.total; });
     (data().movimientos || []).forEach((m) => { if (!m.anulado && m.fecha === c.fecha && m.cuenta === 'caja' && m.tipo === 'egreso' && !/^TK-/.test(m.referencia || '')) e += m.monto; });
     return e;
   }
   function efectivoDia(c) {
     let e = 0;
     vivos(c).forEach((t) => {
-      if (t.tipo === 'egreso') { if (t.cuenta !== 'banco' && t.cuenta !== 'saldo') e -= t.total; return; }
+      if (t.tipo === 'egreso') { if (t.cuenta !== 'banco' && t.cuenta !== 'saldo' && t.cuenta !== 'cartas') e -= t.total; return; }
       t.pagos.forEach((p) => { if (p.medio === 'efectivo') e += p.monto; });
     });
     (data().movimientos || []).forEach((m) => {

@@ -226,7 +226,7 @@
       (c.tickets || []).filter((t) => t.estado === 'abierto').forEach((t) => {
         a.tickets++;
         if (t.tipo === 'egreso') {
-          if (t.cuenta !== 'saldo') a[t.cuenta === 'banco' ? 'banco' : 'efectivo'] -= t.total;
+          if (t.cuenta !== 'saldo' && t.cuenta !== 'cartas') a[t.cuenta === 'banco' ? 'banco' : 'efectivo'] -= t.total;
           return;
         }
         t.pagos.forEach((p) => {
