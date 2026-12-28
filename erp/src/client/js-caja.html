@@ -448,6 +448,10 @@
           const suma = Array.from(filas).reduce((s, f) => s + (Number(f.querySelector('[name="tkPagoMonto"]').value) || 0), 0);
           form.querySelector('[data-tk-cuadre]').innerHTML = '<strong>Total ' + fmt.money(tot) + '</strong>' +
             (suma === tot ? ' · <span class="text-success">pagos cuadrados</span>' : suma < tot ? ' · <span class="text-gold">faltan ' + fmt.money(tot - suma) + '</span>' : ' · <span class="text-danger">sobran ' + fmt.money(suma - tot) + '</span>');
+          // Pago con cartas: se registra solo como compra de singles al cliente por ese valor.
+          const conCartas = Array.from(filas).filter((f) => f.querySelector('[name="tkMedio"]').value === 'cartas').reduce((s2, f) => s2 + (Number(f.querySelector('[name="tkPagoMonto"]').value) || 0), 0);
+          if (conCartas) form.querySelector('[data-tk-cuadre]').innerHTML += '<br><span class="text-success">Pago con cartas: al cerrar la caja queda como compra de singles a ' +
+            esc(form.elements.cliente.value.trim() || '(escribe el cliente)') + ' por ' + fmt.money(conCartas) + ' (sin dinero de por medio).</span>';
           // Saldo a favor del cliente escrito: cuánto tiene (sin contar lo que este mismo ticket ya usaba) y si alcanza.
           const sf = GS.saldoFavorDe(form.elements.cliente.value);
           const usaSaldo = Array.from(filas).filter((f) => f.querySelector('[name="tkMedio"]').value === 'saldo').reduce((s2, f) => s2 + (Number(f.querySelector('[name="tkPagoMonto"]').value) || 0), 0);

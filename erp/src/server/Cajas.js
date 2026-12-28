@@ -146,6 +146,10 @@ const Cajas = {
     if (pagos.some((x) => x.medio === 'pendiente') && (!cliente || Util.normalizar(cliente) === Util.normalizar(Clientes.GENERAL))) {
       throw new AppError('Un ticket con pago pendiente necesita el nombre del cliente.');
     }
+    // Pago con cartas: se le compran singles al cliente por ese valor (hay que saber a quién).
+    if (pagos.some((x) => x.medio === 'cartas') && (!cliente || Util.normalizar(cliente) === Util.normalizar(Clientes.GENERAL))) {
+      throw new AppError('Para pagar con cartas, escribe el nombre del cliente (a quién se le compran las cartas).');
+    }
     // Saldo a favor: del cliente del ticket y hasta lo que tiene disponible (contando la caja abierta, sin este ticket).
     const conSaldo = pagos.filter((x) => x.medio === 'saldo').reduce((t, x) => t + x.monto, 0);
     if (conSaldo) {
@@ -201,6 +205,8 @@ const Cajas = {
     const etiqueta = 'Ticket ' + t.id;
     let descuadres = [];
     SaldosFavor.deshacerTicket(t.id, user);   // cargas o usos de saldo a favor de su cierre
+    // La compra de singles de un pago con cartas se deshace (se vuelve a crear al cerrar).
+    Db.all('Finanzas').filter((m) => !m.anulado && m.referencia === t.id && m.cuenta === 'cartas').forEach((m) => Finanzas.anular({ id: m.id }, user));
     if (t.tipo === 'egreso') {
       t.documentos.forEach((id) => { const m = Db.get('Finanzas', id); if (m && !m.anulado) Finanzas.anular({ id: id }, user); });
     } else {
@@ -398,6 +404,15 @@ const Cajas = {
           ids.push(v.id);
           ventaIds.push(v.id);
         });
+        // Pago con cartas: es una compra de singles al cliente por ese valor (sin dinero de por medio), así el costo
+        // queda en Finanzas como "Singles · cliente" y la venta como venta normal. Antes se hacía a mano (compra en efectivo
+        // + pago en efectivo).
+        const cartas = t.pagos.filter((g) => g.medio === 'cartas').reduce((a, g) => a + g.monto, 0);
+        if (cartas) {
+          Finanzas.guardar({ fecha: caja.fecha, tipo: 'egreso', categoria: 'compra', subcategoria: ('Singles · ' + t.cliente + ' · pago con cartas').slice(0, 120), monto: cartas,
+            cuenta: 'cartas', referencia: t.id, notas: 'Caja ' + caja.id + ' · cartas recibidas como pago' }, user);
+          nMovs++;
+        }
         // Lo pagado con saldo a favor baja el saldo del cliente (una fila por documento: venta o abono de deuda).
         x.docs.forEach((d) => {
           if (d.medios.saldo) SaldosFavor.registrar({ fecha: caja.fecha, clienteId: Clientes.resolver({ cliente: t.cliente }, user), tipo: 'uso', monto: -d.medios.saldo, ticketId: t.id, referencia: d.ventaId }, user);

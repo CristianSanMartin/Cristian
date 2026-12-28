@@ -2149,3 +2149,21 @@ test("por pagar a clientes: el administrador anula una deuda (y sus abonos); las
   const dj = s.ok("juezTorneo", { id: t.id, monto: 700, pago: "deuda", juez: "Juez X" }).result.deuda;
   assert.match(errorDe(s.call("anularCompraCliente", { id: dj })), /desde el torneo/);
 });
+
+test("pago con cartas: la venta queda pagada y se registra sola la compra de singles al cliente, sin mover dinero", () => {
+  const s = createServer();
+  const caja = s.ok("abrirCaja", { fecha: "2026-10-12" }).result;
+  assert.match(errorDe(s.call("guardarTicket", { cajaId: caja.id, lineas: [{ categoria: "Torneo", monto: 8000 }], pagos: [{ medio: "cartas", monto: 8000 }] })), /nombre del cliente/);
+  const t = s.ok("guardarTicket", { cajaId: caja.id, cliente: "Ana Rojas", lineas: [{ categoria: "Torneo", monto: 8000 }], pagos: [{ medio: "cartas", monto: 8000 }] }).result;
+  s.ok("cerrarCaja", { id: caja.id });
+  let d = s.ok("bootstrap").data;
+  const v = d.ventas.find(x => /Ticket TK-20261012-01/.test(x.notas));
+  assert.deepEqual([v.medioPago, v.saldo, v.total], ["cartas", 0, 8000]);
+  const mov = d.movimientos.find(m => m.referencia === t.id);
+  assert.deepEqual([mov.categoria, mov.cuenta, mov.monto, mov.subcategoria], ["compra", "cartas", 8000, "Singles · Ana Rojas · pago con cartas"]);
+  // Volver a abrir el ticket deshace la compra
+  s.ok("reabrirCaja", { id: caja.id });
+  s.ok("volverTicket", { id: t.id });
+  d = s.ok("bootstrap").data;
+  assert.equal(d.movimientos.find(m => m.id === mov.id).anulado, true);
+});

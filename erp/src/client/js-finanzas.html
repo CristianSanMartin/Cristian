@@ -138,9 +138,9 @@
       celda: (m) => '<strong class="' + (m.anulado || m.porAbonar ? 'muted' : m.tipo === 'ingreso' ? 'text-success' : '') + '">' + (m.tipo === 'ingreso' ? '+' : '−') + fmt.money(m.monto) + '</strong>' + (m.anulado ? '<div class="cell-dim">anulado</div>' : '') },
   ];
   /** Ingresos de ventas como filas del libro (solo lectura): lo pagado al vender (neto de la comisión del medio de pago) y los abonos. */
-  const CUENTA_MEDIO = { efectivo: 'Caja (efectivo)', transferencia: 'Banco', debito: 'TUU', credito: 'TUU', saldo: 'Saldo a favor (crédito tienda)' };
-  // Lo que se mueve en la cuenta "Saldo a favor" (crédito en tienda) no es dinero: no suma ni resta al saldo.
-  const esSaldoFavor = (m) => m.cuentaLabel === CUENTA_MEDIO.saldo;
+  const CUENTA_MEDIO = { efectivo: 'Caja (efectivo)', transferencia: 'Banco', debito: 'TUU', credito: 'TUU', saldo: 'Saldo a favor (crédito tienda)', cartas: 'Pago con cartas (sin dinero)' };
+  // Lo que se mueve en "Saldo a favor" (crédito en tienda) o se paga con cartas no es dinero: no suma ni resta al saldo.
+  const esSaldoFavor = (m) => m.cuentaLabel === CUENTA_MEDIO.saldo || m.cuentaLabel === CUENTA_MEDIO.cartas;
   const esCuota = (c) => /^Cuota \d+\/\d+ TUU/.test(c.notas || '');
   /** Comisión de la venta sin la de sus cuotas TUU ya llegadas (esas se descuentan en la fecha de cada cuota). */
   const comisionContado = (v) => Math.max(0, (v.comision || 0) - v.cobros.filter(esCuota).reduce((t, c) => t + (c.comision || 0), 0));
@@ -230,7 +230,7 @@
           return;
         }
         t.pagos.forEach((p) => {
-          if (p.medio === 'saldo') return;   // crédito en tienda: no entra dinero
+          if (p.medio === 'saldo' || p.medio === 'cartas') return;   // crédito en tienda o cartas: no entra dinero
           if (p.medio === 'efectivo') a.efectivo += p.monto;
           else if (p.medio === 'transferencia') a.banco += p.monto;
           else if (p.medio === 'pendiente') { r.porCobrar += p.monto; r.nPorCobrar++; }

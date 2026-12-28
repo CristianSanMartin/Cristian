@@ -303,7 +303,7 @@ const Ventas = {
     const sello = Util.sello(user);
     if (p.destino === 'finanzas') {
       const cobrado = v.abono + Db.all('Cobros').filter((c) => c.ventaId === v.id).reduce((t, c) => t + c.monto, 0);
-      const cuenta = { efectivo: 'caja', transferencia: 'banco', debito: 'tuu', credito: 'tuu', saldo: 'saldo' }[v.medioPago] || '';
+      const cuenta = { efectivo: 'caja', transferencia: 'banco', debito: 'tuu', credito: 'tuu', saldo: 'saldo', cartas: 'cartas' }[v.medioPago] || '';
       let mov = null;
       if (cobrado > 0) {
         const categoria = p.categoriaMov ? Util.opcion(p.categoriaMov, 'La categoría', Object.keys(CATEGORIAS_MOVIMIENTO.ingreso)) : 'otro_ingreso';

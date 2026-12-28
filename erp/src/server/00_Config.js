@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.60.6',
+  version: '2.61.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -303,7 +303,7 @@ const PREMIO_TORNEO = 'premio';
 /** Caja del día: medios de pago de un ticket (puede haber varios) y tipos de salida de plata. */
 /** Medios de pago que pasan por la máquina TUU (cobran comisión y se abonan en 2 días hábiles). */
 const TUU_MEDIOS = ['debito', 'credito'];
-const MEDIOS_CAJA = { efectivo: 'Efectivo', transferencia: 'Transferencia', debito: 'TUU débito', credito: 'TUU crédito', saldo: 'Saldo a favor', pendiente: 'Pendiente (deuda)' };
+const MEDIOS_CAJA = { efectivo: 'Efectivo', transferencia: 'Transferencia', debito: 'TUU débito', credito: 'TUU crédito', saldo: 'Saldo a favor', cartas: 'Pago con cartas', pendiente: 'Pendiente (deuda)' };
 const EGRESOS_CAJA = {
   compra_singles: { label: 'Compra de singles', categoria: 'compra', prefijo: 'Singles · ' },
   gav: { label: 'Gasto (GAV)', categoria: 'gav', prefijo: '' },
@@ -356,11 +356,12 @@ const CATEGORIAS_MOVIMIENTO = {
   },
 };
 // saldo: crédito en tienda del cliente (no es dinero: no suma ni resta al saldo disponible).
-const CUENTAS = { caja: 'Caja (efectivo)', banco: 'Banco', tuu: 'TUU', saldo: 'Saldo a favor (crédito tienda)' };
+// cartas: el cliente paga con cartas (se le compran singles por ese valor): tampoco es dinero.
+const CUENTAS = { caja: 'Caja (efectivo)', banco: 'Banco', tuu: 'TUU', saldo: 'Saldo a favor (crédito tienda)', cartas: 'Pago con cartas (sin dinero)' };
 
 /** Ventas: canal (Tienda por defecto) y medios de pago. */
 const CANALES = ['Tienda', 'Evento', 'Instagram', 'WhatsApp', 'Otro'];
-const MEDIOS_PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia', debito: 'Débito', credito: 'Crédito', saldo: 'Saldo a favor', otro: 'Otro' };
+const MEDIOS_PAGO = { efectivo: 'Efectivo', transferencia: 'Transferencia', debito: 'Débito', credito: 'Crédito', saldo: 'Saldo a favor', cartas: 'Cartas', otro: 'Otro' };
 /**
  * Comisión de la máquina POS (TUU, comisión mixta con abono a 2 días): % sobre la venta + monto fijo por venta,
  * más IVA sobre la comisión. Calza con el informe de abonos de TUU: $55.000 → 488 + 93 IVA = $581.
