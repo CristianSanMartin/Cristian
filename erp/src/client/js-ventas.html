@@ -824,12 +824,33 @@
         '<div class="form-field"><label for="cl-ig">Instagram</label><input id="cl-ig" name="instagram" value="' + esc(x.instagram) + '" placeholder="@usuario"></div>' +
         '<div class="form-field"><label class="check" style="margin-top:22px;"><input type="checkbox" name="activo"' + (x.activo ? ' checked' : '') + '> Activo</label></div>' +
         '<div class="form-field full"><label for="cl-notas">Notas</label><input id="cl-notas" name="notas" value="' + esc(x.notas) + '"></div></div>' +
-        (c && GS.puede('admin') ? '<div class="btn-row" style="margin-top:4px;"><button type="button" class="btn small ghost text-danger" data-action="eliminarCliente" data-id="' + esc(c.id) + '">' + GS.icon('trash') + 'Eliminar cliente</button></div>' : ''),
+        (c && GS.puede('admin') ? '<div class="btn-row" style="margin-top:4px;"><button type="button" class="btn small ghost" data-action="unirCliente" data-id="' + esc(c.id) + '" title="Si este cliente está repetido con otro nombre">Unir con un duplicado</button>' +
+          '<button type="button" class="btn small ghost text-danger" data-action="eliminarCliente" data-id="' + esc(c.id) + '">' + GS.icon('trash') + 'Eliminar cliente</button></div>' : ''),
       onSubmit: (v) => GS.mutate('guardarCliente', Object.assign(c ? { id: c.id } : {}, v), (r) => r.nombre + ' guardado'),
     });
   }
   GS.actions.nuevoCliente = () => clienteForm(null);
   GS.actions.editarCliente = (id) => clienteForm(data().clientes.find((c) => c.id === id));
+  // Unir un cliente duplicado con este: todo lo del duplicado pasa a este y el duplicado se elimina.
+  GS.actions.unirCliente = (id) => {
+    const c = data().clientes.find((x) => x.id === id);
+    if (!c) return;
+    const otros = data().clientes.filter((x) => x.id !== id);
+    const etiqueta = (x) => x.nombre + ' (' + x.id + (x.idPokemon ? ' · ID ' + x.idPokemon : '') + ')';
+    GS.closeModals();
+    GS.formModal({
+      title: 'Unir con ' + c.nombre,
+      submitLabel: 'Unir clientes',
+      fields: () => '<p class="hint" style="margin-top:0;">Queda <strong>' + esc(etiqueta(c)) + '</strong>. Elige el duplicado: sus ventas, torneos, tickets de la caja, deudas, compras en abonos y saldo a favor pasan a este cliente, y el duplicado se elimina. Queda registrado en la auditoría y en las notas del cliente.</p>' +
+        '<div class="form-field"><label>Cliente duplicado *</label><input name="otro" list="unir-clientes" autocomplete="off" placeholder="Escribe el nombre o el ID"><datalist id="unir-clientes">' +
+        otros.map((x) => '<option value="' + esc(etiqueta(x)) + '">').join('') + '</datalist></div>',
+      onSubmit: (v) => {
+        const otro = otros.find((x) => etiqueta(x) === v.otro || x.id === String(v.otro || '').trim().toUpperCase());
+        if (!otro) throw new Error('Elige el cliente duplicado de la lista.');
+        return GS.mutate('unirClientes', { id: id, otroId: otro.id }, (r) => r.unido + ' unido con ' + r.nombre + ' (' + r.ventas + ' ventas, ' + r.torneos + ' torneos, ' + r.tickets + ' tickets)');
+      },
+    });
+  };
   GS.actions.eliminarCliente = (id) => {
     const c = data().clientes.find((x) => x.id === id);
     if (!c) return;

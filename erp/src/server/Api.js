@@ -135,6 +135,7 @@ function rutas_() {
     eliminarVenta: { rol: 'admin', write: true, fn: Ventas.eliminar },
     guardarCliente: { rol: 'operador', vendedor: true, write: true, fn: Clientes.guardar },
     eliminarCliente: { rol: 'admin', write: true, fn: Clientes.eliminar },
+    unirClientes: { rol: 'admin', write: true, fn: Clientes.unir },
 
     respaldos: { rol: 'admin', fn: () => Respaldos.estado() },
     crearRespaldo: { rol: 'admin', write: true, fn: (p, u) => Respaldos.crear('manual', u) },

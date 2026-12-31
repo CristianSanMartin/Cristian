@@ -2231,3 +2231,27 @@ test("marca MyL: si el nombre ya dice Mitos y Leyendas, no se repite adelante", 
   assert.doesNotMatch(nombre(a.id), /^MyL/);
   assert.match(nombre(b.id), /^MyL – /);
 });
+
+test("unir clientes duplicados: todo pasa al que queda y el duplicado se elimina, con registro", () => {
+  const s = createServer();
+  const a = s.ok("guardarCliente", { nombre: "Cristopher Alegría" }).result;
+  const b = s.ok("guardarCliente", { nombre: "Cristoher Alegria", idPokemon: "999", telefono: "56911112222" }).result;
+  const caja = s.ok("abrirCaja", { fecha: "2026-10-12" }).result;
+  s.ok("guardarTicket", { cajaId: caja.id, cliente: "Cristoher Alegria", lineas: [{ categoria: "Singles", monto: 5000 }], pagos: [{ medio: "pendiente", monto: 5000 }] });
+  s.ok("cerrarCaja", { id: caja.id });
+  s.ok("crearCompraCliente", { fecha: "2026-10-12", cliente: "Cristoher Alegria", total: 3000, abono: 0 });
+  const t = s.ok("crearTorneo", { nombre: "Liga", fecha: "2026-10-28", formato: "Liga", inscripcion: 5000, jugadores: [{ popId: "999", nombre: "Cristoher Alegria", lugar: 1 }] }).result;
+  s.ok("guardarUsuario", { email: "socio@gsprime.cl", nombre: "Socio", rol: "operador" });
+  assert.equal(s.as("socio@gsprime.cl").call("unirClientes", { id: a.id, otroId: b.id }).code, "SIN_PERMISO");
+  const r = s.as("admin@gsprime.cl").ok("unirClientes", { id: a.id, otroId: b.id }).result;
+  assert.deepEqual([r.ventas, r.torneos], [1, 1]);
+  const d = s.ok("bootstrap").data;
+  assert.ok(!d.clientes.some(c => c.id === b.id), "el duplicado ya no está");
+  const q = d.clientes.find(c => c.id === a.id);
+  assert.deepEqual([q.idPokemon, q.telefono, q.deuda], ["999", "56911112222", 5000]);
+  assert.match(q.notas, /Unido con CLI-\d+ \(Cristoher Alegria\)/);
+  assert.equal(d.comprasClientes[0].cliente, "Cristopher Alegría");
+  assert.equal(d.torneos.find(x => x.id === t.id).jugadores[0].cliente, "Cristopher Alegría");
+  assert.ok(d.cajas[0].tickets.every(x => x.cliente === "Cristopher Alegría"), "los tickets quedan con el nombre correcto");
+  assert.match(errorDe(s.call("unirClientes", { id: a.id, otroId: a.id })), /dos clientes distintos/);
+});

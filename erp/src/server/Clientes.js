@@ -42,6 +42,46 @@ const Clientes = {
   },
 
   /**
+   * Une un cliente duplicado con el que queda (ej. "Cristoher Alegria" con "Cristopher Alegría"): sus ventas,
+   * torneos, tickets de la caja, compras en abonos y saldo a favor pasan al que queda, el ID Pokémon, teléfono e
+   * Instagram completan lo que falte, y el duplicado se elimina. La auditoría guarda qué registros se movieron y
+   * el cliente que queda anota con quién se unió. p: { id (el que queda), otroId (el duplicado) }
+   */
+  unir(p, user) {
+    const queda = Clientes.requerir(p.id);
+    const otro = Clientes.requerir(p.otroId);
+    if (queda.id === otro.id) throw new AppError('Elige dos clientes distintos.');
+    const mover = (tabla, campoNombre) => {
+      const cambios = {};
+      Db.all(tabla).forEach((x) => {
+        if (x.clienteId !== otro.id) return;
+        cambios[x[SCHEMA[tabla].key]] = Object.assign({ clienteId: queda.id }, campoNombre ? { [campoNombre]: queda.nombre } : {}, Util.sello(user));
+      });
+      if (Object.keys(cambios).length) Db.actualizarVarios(tabla, cambios);
+      return Object.keys(cambios);
+    };
+    const movidos = {
+      ventas: mover('Ventas'), jugadores: mover('Torneo_Jugadores'),
+      comprasClientes: mover('Compras_Clientes', 'cliente'), saldosFavor: mover('Saldos_Favor', 'cliente'),
+    };
+    // Los tickets de la caja guardan el nombre del cliente (no su id).
+    const n = Util.normalizar(otro.nombre);
+    const tks = {};
+    Db.all('Caja_Tickets').forEach((t) => { if (Util.normalizar(t.cliente) === n) tks[t.id] = Object.assign({ cliente: queda.nombre }, Util.sello(user)); });
+    if (Object.keys(tks).length) Db.actualizarVarios('Caja_Tickets', tks);
+    movidos.tickets = Object.keys(tks);
+    const datos = {};
+    ['idPokemon', 'telefono', 'instagram'].forEach((k) => { if (!String(queda[k] || '').trim() && String(otro[k] || '').trim()) datos[k] = otro[k]; });
+    datos.notas = ((queda.notas ? queda.notas + ' · ' : '') + 'Unido con ' + otro.id + ' (' + otro.nombre + ') el ' + Util.hoy()).slice(0, 1000);
+    Db.update('Clientes', queda.id, Object.assign(datos, Util.sello(user)));
+    Db.remove('Clientes', otro.id);
+    const resumen = {};
+    Object.keys(movidos).forEach((k) => { resumen[k] = movidos[k].join(', ') || '—'; });
+    Audit.log(user, 'unir clientes', 'Cliente', queda.id, Object.assign({ unido: otro.id + ' · ' + otro.nombre }, resumen));
+    return { id: queda.id, nombre: queda.nombre, unido: otro.nombre, ventas: movidos.ventas.length, torneos: movidos.jugadores.length, tickets: movidos.tickets.length };
+  },
+
+  /**
    * Elimina un cliente sin historial (ej. creado por error o duplicado). Si tiene ventas o torneos no se borra
    * (se perdería a quién se le vendió): se pide desmarcar "Activo" para ocultarlo.
    */
