@@ -1,7 +1,7 @@
 /**
  * Interpreta el nombre de un producto tal como viene del proveedor:
  *   "POKEMON TCG 30TH CELEBRATION - BINDER COLLECTION ENGLISH"
- *   → { edicion: '30th Celebration', nombre: 'Binder Collection', idioma: 'ENG', tipo: 'Binder Colección' }
+ *   → { edicion: '30th Celebration', nombre: 'Binder Collection', idioma: 'ENG', tipo: 'Binder Colección', marca: 'Pokémon' }
  *
  * Con modo 'titulo' solo devuelve el texto en formato título ("binder COLLECTION" →
  * "Binder Collection"), que es como se guardan siempre nombres y ediciones.
@@ -50,10 +50,16 @@ function interpretarNombre_(raw, modo) {
     if (!idioma && x[0].test(s)) { idioma = x[1]; s = s.replace(x[0], ' ').replace(/\s+/g, ' ').trim(); }
   });
   s = s.replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  // Marca, si el nombre la dice (si no, queda vacía: no se asume).
+  var marca = '';
+  [[/\bPOK[EÉ]MON\b/i, 'Pokémon'], [/\b(MITOS\s+Y\s+LEYENDAS|MYL)\b/i, 'MyL'], [/\bTOP\s?DECK\b/i, 'TopDeck'], [/\bGAME\s?GENIC\b/i, 'GameGenic']]
+    .forEach(function (x) { if (x[0].test(s) && (!marca || x[1] !== 'Pokémon')) marca = x[1]; });
   s = s.replace(/^POK[EÉ]MON\s+(TCG\s+)?/i, '').replace(/[\s-]+$/, '');
   var edicion = '';
   var nombre = s;
   // Separador entre edición y nombre: " - ", " – " o " | ".
+  // "MITOS Y LEYENDAS - ..." es la marca, no la edición.
+  if (marca === 'MyL') s = s.replace(/^(MITOS\s+Y\s+LEYENDAS|MYL)\b[\s\-–|:]*(?=\S)/i, '');
   var sep = /\s(-|–|\|)\s/.exec(s);
   if (sep && sep.index > 0) { edicion = s.slice(0, sep.index); nombre = s.slice(sep.index + sep[0].length); }
   var upper = s.toUpperCase();
@@ -61,5 +67,5 @@ function interpretarNombre_(raw, modo) {
   for (var i = 0; i < TIPOS.length; i++) {
     if (TIPOS[i][0].test(upper)) { tipo = TIPOS[i][1]; break; }
   }
-  return { nombre: titulo(nombre), edicion: titulo(edicion), idioma: idioma, tipo: tipo };
+  return { nombre: titulo(nombre), edicion: titulo(edicion), idioma: idioma, tipo: tipo, marca: marca };
 }

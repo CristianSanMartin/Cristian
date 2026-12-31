@@ -16,6 +16,7 @@ const Productos = {
       edicion: interpretarNombre_(Util.texto(p.edicion, 'La edición', { max: 80 }), 'titulo'),
       idioma: p.idioma ? Util.opcion(p.idioma, 'El idioma', IDIOMAS) : '',   // sin idioma si no se indica
       tipo: tipo,
+      marca: p.marca == null ? (actual ? actual.marca || '' : '') : Productos.marca(p.marca),
       factor: Util.entero(p.factor === '' || p.factor == null ? TIPOS_PRODUCTO[tipo] : p.factor, 'El factor de conversión', { min: 1 }),
       pvp: Util.entero(p.pvp, 'El PVP'),
       precioManual: precioManual,
@@ -28,8 +29,7 @@ const Productos = {
     if (datos.imagen && !/^(https:\/\/|drive:[\w-]+$)/i.test(datos.imagen)) throw new AppError('La imagen debe ser un enlace que empiece con https://');
     const archivo = Imagenes.validar(p.imagenArchivo);
 
-    const clave = Productos._clave(datos);
-    const repetido = Db.all('Productos').find((x) => x.id !== id && Productos._clave(x) === clave);
+    const repetido = Db.all('Productos').find((x) => x.id !== id && Productos._mismo(x, datos));
     if (repetido) throw new AppError('Ya existe "' + Productos.nombreCompleto(repetido) + '" (' + repetido.id + ').');
 
     if (archivo) datos.imagen = Imagenes.subir(archivo, Productos.nombreCompleto(datos));
@@ -64,7 +64,7 @@ const Productos = {
   eliminar(p, user) {
     const prod = Productos.requerir(p.id);
     if (Db.all('Preventas').some((l) => l.productoId === prod.id)) {
-      throw new AppError('El producto está en una preventa; archívalo en lugar de eliminarlo.');
+      throw new AppError('El producto está en un pedido; archívalo en lugar de eliminarlo.');
     }
     if (Db.all('Compras_Lineas').some((l) => l.productoId === prod.id)) {
       throw new AppError('El producto tiene stock o historial en el inventario; archívalo.');
@@ -78,20 +78,23 @@ const Productos = {
    * en el catálogo). Si existe se usa; si no, se crea con edición, idioma, tipo y
    * factor interpretados del nombre. Si se indica PVP, se actualiza en el catálogo.
    */
-  resolverTexto(texto, pvp, user, imagen) {
+  resolverTexto(texto, pvp, user, imagen, marcaElegida) {
     const raw = Util.texto(texto, 'El producto', { requerido: true, max: 200 });
     const todos = Db.all('Productos');
     const norm = Util.normalizar(raw);
     const i = interpretarNombre_(raw);
-    const datos = { nombre: i.nombre || raw, edicion: i.edicion, idioma: i.idioma, tipo: i.tipo };   // si el nombre no dice el idioma, no se asume
-    let prod = todos.find((x) => Util.normalizar(Productos.nombreCompleto(x)) === norm || Util.normalizar(x.id) === norm)
-      || todos.find((x) => Productos._clave(x) === Productos._clave(datos));
+    const datos = { nombre: i.nombre || raw, edicion: i.edicion, idioma: i.idioma, tipo: i.tipo, marca: Productos.marca(marcaElegida) || i.marca };   // si el nombre no dice el idioma, no se asume
+    // Mismo nombre con otra marca = otro producto (ej. protectores negros TopDeck y GameGenic).
+    let prod = todos.find((x) => Util.normalizar(x.id) === norm)
+      || todos.find((x) => Util.normalizar(Productos.nombreCompleto(x)) === norm && Productos._marcaCalza(x, datos))
+      || todos.find((x) => Productos._mismo(x, datos));
     const precio = pvp === '' || pvp == null ? null : Util.entero(pvp, 'El precio sugerido');
     if (!prod) {
       return Productos.guardar(Object.assign(datos, { pvp: precio || 0, imagenArchivo: imagen }), user);
     }
     if (!prod.activo) throw new AppError('"' + Productos.nombreCompleto(prod) + '" está archivado. Reactívalo en Productos para usarlo.');
     const cambios = {};
+    if (!prod.marca && datos.marca) cambios.marca = datos.marca;
     if (precio != null && precio !== prod.pvp) cambios.pvp = precio;
     const archivo = Imagenes.validar(imagen);
     if (archivo) cambios.imagen = Imagenes.subir(archivo, Productos.nombreCompleto(prod));
@@ -128,8 +131,54 @@ const Productos = {
     return prod.precioManual ? prod.precioVenta : prod.pvp;
   },
 
+  /** Marca bien escrita: "mitos y leyendas" → MyL, "top deck" → TopDeck, o como ya se guardó antes. */
+  marca(valor) {
+    const texto = Util.texto(valor, 'La marca', { max: 40 });
+    if (!texto) return '';
+    const n = (s) => Util.normalizar(s).replace(/\s+/g, '');
+    if (n(texto) === 'mitosyleyendas') return 'MyL';
+    return MARCAS.concat(Db.all('Productos').map((x) => x.marca).filter(Boolean)).find((m) => n(m) === n(texto)) || texto;
+  },
+
+  /** Asigna la marca de varios productos (el pendiente "productos sin marca"): [{ productoId, marca }]. Todo o nada. */
+  fijarMarcas(p, user) {
+    const entrada = Array.isArray(p.marcas) ? p.marcas : [];
+    if (!entrada.length) throw new AppError('No hay marcas para guardar.');
+    const cambios = {};
+    const detalle = [];
+    entrada.forEach((x) => {
+      const prod = Productos.requerir(x.productoId);
+      const marca = Productos.marca(x.marca);
+      if (!marca) throw new AppError('Falta la marca de ' + Productos.nombreCompleto(prod) + '.');
+      cambios[prod.id] = Object.assign({ marca: marca }, Util.sello(user));
+      detalle.push(prod.id + ': ' + marca);
+    });
+    Db.actualizarVarios('Productos', cambios);
+    Audit.log(user, 'asignar marca', 'Producto', Object.keys(cambios).join(', ').slice(0, 200), { marcas: detalle.join(', ') });
+    return { cantidad: Object.keys(cambios).length };
+  },
+
+  /** Un producto ya creado que aún no tiene marca la toma de donde se está usando. */
+  completarMarca(prod, valor, user) {
+    const marca = prod.marca ? '' : Productos.marca(valor);
+    if (!marca) return prod;
+    Audit.log(user, 'editar', 'Producto', prod.id, { marca: marca });
+    return Db.update('Productos', prod.id, Object.assign({ marca: marca }, Util.sello(user)));
+  },
+
+  _marcaCalza(a, b) {
+    return !a.marca || !b.marca || Util.normalizar(a.marca) === Util.normalizar(b.marca);
+  },
+
+  _mismo(a, b) {
+    return Productos._clave(a) === Productos._clave(b) && Productos._marcaCalza(a, b);
+  },
+
+  /** La marca va adelante, salvo Pokémon (lo habitual) o si el nombre ya la dice. */
   nombreCompleto(prod) {
-    return [prod.edicion, prod.nombre].filter(Boolean).join(' – ') + (prod.idioma ? ' · ' + prod.idioma : '');
+    const n = (s) => Util.normalizar(s).replace(/\s+/g, '');
+    const marca = prod.marca && prod.marca !== 'Pokémon' && n((prod.edicion || '') + (prod.nombre || '')).indexOf(n(prod.marca)) === -1 ? prod.marca : '';
+    return [marca, prod.edicion, prod.nombre].filter(Boolean).join(' – ') + (prod.idioma ? ' · ' + prod.idioma : '');
   },
 
   _clave(prod) {

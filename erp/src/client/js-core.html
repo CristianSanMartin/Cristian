@@ -123,6 +123,7 @@
   };
 
   GS.relDays = function (iso) {
+    if (!iso) return '';
     const d = GS.daysUntil(iso);
     if (d === 0) return '<span class="pill soon">hoy</span>';
     if (d < 0) return '<span class="pill late">hace ' + -d + ' d</span>';
@@ -163,9 +164,9 @@
   /* ---------- catálogos de UI ---------- */
 
   GS.ESTADOS_LINEA = {
-    solicitada: { label: 'Solicitada', cls: 'st-pedido', color: '#8a8a90' },
-    asignada: { label: 'Asignada', cls: 'st-parcial', color: '#f6b400' },
-    sin_asignacion: { label: 'Sin asignación', cls: 'st-cancelada', color: '#e0524b' },
+    solicitada: { label: 'Pedido', cls: 'st-pedido', color: '#8a8a90' },
+    asignada: { label: 'Confirmado', cls: 'st-parcial', color: '#f6b400' },
+    sin_asignacion: { label: 'Sin stock', cls: 'st-cancelada', color: '#e0524b' },
     en_compra: { label: 'En compra', cls: 'st-transito', color: '#c98a00' },
     recibida: { label: 'En inventario', cls: 'st-recibida', color: '#3fae6c' },
   };
@@ -402,8 +403,7 @@
     { group: 'Operación' },
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'caja', label: 'Caja del día' },
-    { id: 'preventas', label: 'Preventas' },
-    { id: 'compras', label: 'Compras' },
+    { id: 'compras', label: 'Compras', abre: 'preventas' },   // parte en la pestaña Pedidos
     { id: 'inventario', label: 'Inventario' },
     { id: 'ventas', label: 'Ventas' },
     { id: 'torneos', label: 'Torneos' },
@@ -430,12 +430,21 @@
       }
       const actual = GS.views[GS.state.view] || {};
       const activo = GS.state.view === n.id || actual.parent === n.id;
-      html += '<li class="nav-item' + (activo ? ' active' : '') + '" data-nav="' + n.id + '">' +
+      html += '<li class="nav-item' + (activo ? ' active' : '') + '" data-nav="' + (n.abre || n.id) + '">' +
         GS.icon(n.id === 'admin' ? 'admin' : n.id) + '<span>' + n.label + '</span>' + (n.soon ? '<span class="soon-tag">Pronto</span>' : '') + '</li>';
     });
     if (open) html += '</ul>';
     document.getElementById('nav').innerHTML = html;
   }
+
+  /** Proveedor que viene elegido en pedidos y compras nuevas: el principal. */
+  GS.proveedorPrincipal = function (provs) {
+    return (provs.find((x) => GS.norm(x.nombre).includes('imexporta')) || provs[0] || {}).id || '';
+  };
+
+  /** Encabezado común de Compras: sus dos pestañas (cada una es una vista). */
+  GS.tabsCompras = (activa) => '<div class="tabs">' + [['preventas', 'Pedidos'], ['compras', 'Facturas']].map((t) =>
+    '<button type="button" class="tab' + (t[0] === activa ? ' active' : '') + '" data-nav="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>';
 
   /** Navega a una vista; `param` identifica el registro en vistas de detalle (ej. una preventa). */
   GS.go = function (view, param) {
@@ -573,8 +582,22 @@
     // Valores posibles: los de las filas que pasan los filtros de las OTRAS columnas (como Excel).
     const otras = def.columnas.filter((c) => c.id !== colId);
     const base = def.filas().filter((f) => otras.every((c) => !st.filtros[c.id] || st.filtros[c.id].indexOf(textoDe(c, f)) !== -1));
+    // Columnas de números (montos, cantidades, %): la lista va por valor numérico, no como texto.
+    const aNum = (f) => {
+      const v = col.valor(f);
+      if (typeof v === 'number' && isFinite(v)) return v;
+      const s = String(v == null ? '' : v).trim();
+      if (!/^[+\-−]?\s*\$?\s*[\d.]+(,\d+)?\s*%?$/.test(s)) return null;
+      const n = Number(s.replace(/[\s$%+.]/g, '').replace('−', '-').replace(',', '.'));
+      return isFinite(n) ? n : null;
+    };
+    const numDe = {};
+    base.forEach((f) => { const t = textoDe(col, f); const n = aNum(f); if (n != null && (!(t in numDe) || n < numDe[t])) numDe[t] = n; });
+    const esNum = base.some((f) => textoDe(col, f) !== '') && base.every((f) => textoDe(col, f) === '' || textoDe(col, f) in numDe);
     const valores = Array.from(new Set(base.map((f) => textoDe(col, f))))
-      .sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
+      .sort((a, b) => (esNum
+        ? (a in numDe ? (b in numDe ? numDe[a] - numDe[b] : -1) : (b in numDe ? 1 : 0)) || a.localeCompare(b, 'es', { numeric: true })
+        : a.localeCompare(b, 'es', { numeric: true })));
     const permitidos = st.filtros[colId];
     const marcado = (v) => (!permitidos || permitidos.indexOf(v) !== -1 ? ' checked' : '');
     const hoja = (v, label) => '<label class="col-menu-item"><input type="checkbox" value="' + GS.esc(v) + '"' + marcado(v) + '> ' + GS.esc(label) + '</label>';

@@ -30,6 +30,9 @@ const historialToasts = (page) => page.evaluate(() => {
   GS.toast = function (msg, peligro) { window.__toasts.push(String(msg)); return original.apply(this, arguments); };
 });
 
+/** Compras abre en Pedidos; las facturas están en su segunda pestaña. */
+const irFacturas = async (page) => { await page.click('[data-nav="preventas"]'); await page.click('.tabs [data-nav="compras"]'); };
+
 const modal = (page) => page.locator("#modal-root .modal-overlay").last();
 const cerrado = (page) => page.waitForSelector("#modal-root .modal-overlay", { state: "detached" });
 // Espera un mensaje que calce (el visible o uno de los que aún no se han revisado) y lo marca como visto.
@@ -52,7 +55,8 @@ test("preventas como carrito: agregar productos uno a uno, asignar en la tabla y
     const { page, errores } = await abrir(browser);
     await page.click('[data-nav="preventas"]');
     const form = page.locator("#agregar-preventa");
-    assert.equal(await form.locator('select[name="proveedorId"] option:checked').textContent(), "Asmodee", "lista de proveedores con Asmodee por defecto");
+    assert.equal(await form.locator('select[name="proveedorId"] option:checked').textContent(), "Imexporta", "Imexporta viene por defecto");
+    await form.locator('select[name="proveedorId"]').selectOption({ label: "Asmodee" });
 
     // Sin lista desplegable ni botón "Nuevo": el producto se escribe
     assert.equal(await form.locator('select[name="productoId"], [data-action="nuevoProductoPv"]').count(), 0);
@@ -93,6 +97,7 @@ test("preventas como carrito: agregar productos uno a uno, asignar en la tabla y
     // Producto que ya existe, escrito como aparece en el catálogo
     await form.locator('[name="producto"]').fill("Destined Rivals – Booster Box · ENG");
     await form.locator('[name="producto"]').dispatchEvent("change");
+    await form.locator('[name="marca"]').selectOption("Pokémon");   // creado antes de que existiera la marca
     assert.match(await form.locator("[data-producto]").textContent(), /GS-\d{4}/);
     assert.doesNotMatch(await form.locator("[data-producto]").textContent(), /producto nuevo/);
     assert.equal(await form.locator('[name="pvp"]').inputValue(), "189990", "precarga el precio sugerido del catálogo");
@@ -105,12 +110,13 @@ test("preventas como carrito: agregar productos uno a uno, asignar en la tabla y
     assert.equal(await form.locator(".pv-lista tbody tr").count(), 1);
     await form.locator('[name="producto"]').fill("Destined Rivals – Booster Box · ENG");
     await form.locator('[name="producto"]').dispatchEvent("change");
+    await form.locator('[name="marca"]').selectOption("Pokémon");   // creado antes de que existiera la marca
     await form.locator('[name="solicitado"]').fill("5");
     await form.locator('[name="costoNeto"]').fill("118000");
     await form.locator('button[type="submit"]').click();
     assert.match(await form.locator('[data-action="guardarListaPv"]').textContent(), /Guardar 2 productos/);
     await form.locator('[data-action="guardarListaPv"]').click();
-    await toast(page, /2 productos agregados a preventas/);
+    await toast(page, /2 productos agregados a Pedidos/);
     assert.equal(await form.locator(".pv-lista").count(), 0);
     const [PV1, PV2] = await page.evaluate(() => GS.state.data.preventas.map((p) => p.id).sort().slice(-2));
     // La tabla no muestra el PVI: solo el nombre y, debajo, la edición
@@ -119,7 +125,7 @@ test("preventas como carrito: agregar productos uno a uno, asignar en la tabla y
     // Sin grupos por lanzamiento: la fecha es una columna antes de "Cant." y el estado va primero
     assert.equal(await page.locator("#pv-tbody tr.group-row").count(), 0);
     const titulos = (await page.locator("#pv-thead th").allTextContents()).map((t) => t.replace(/[▾▲▼⧩]/g, "").trim());
-    assert.deepEqual(titulos.slice(0, 6), ["", "Estado", "", "Producto", "Lanzamiento", "Cant."]);
+    assert.deepEqual(titulos.slice(0, 6), ["", "Estado", "", "Producto", "Lanzamiento", "Pedido"]);
     // Cada título con datos tiene su flecha de orden y filtro
     assert.equal(await page.locator("#pv-thead .th-menu").count(), titulos.filter(Boolean).length);
 
@@ -149,10 +155,10 @@ test("preventas como carrito: agregar productos uno a uno, asignar en la tabla y
 
     // Nuevo cant. en la tabla: queda pendiente hasta guardar
     await fila(PV1).locator("[data-asig]").fill("6");
-    await page.waitForSelector("text=1 cantidad asignada sin guardar");
+    await page.waitForSelector("text=1 cantidad confirmada sin guardar");
     await page.click('[data-action="guardarAsignaciones"]');
-    await toast(page, /Asignación guardada/);
-    assert.match(await fila(PV1).textContent(), /Asignada/);
+    await toast(page, /Cantidades guardadas/);
+    assert.match(await fila(PV1).textContent(), /Confirmado/);
     assert.match(await pedido.textContent(), /Pedido \$1\.310\.000 neto/);
 
     // Precio de venta: vacío muestra el sugerido en gris; al escribirlo queda como precio propio
@@ -176,7 +182,7 @@ test("preventas como carrito: agregar productos uno a uno, asignar en la tabla y
     // En bloque: seleccionar y marcar sin asignación
     await fila(PV2).locator("[data-sel]").check();
     await page.click('[data-action="sinAsignacion"]');
-    await toast(page, /Marcadas sin asignación/);
+    await toast(page, /Marcados sin stock/);
     assert.equal(await fila(PV2).count(), 0, "el filtro de Estado por defecto oculta las sin asignación");
     assert.match(await pedido.textContent(), /Pedido \$720\.000 neto.*faltan \$280\.000 para despacho gratis/);
 
@@ -198,10 +204,10 @@ test("factura de compra: las preventas seleccionadas pasan a Compras e Inventari
     await page.click('[data-nav="preventas"]');
     const fila = (id) => page.locator(`#pv-tbody tr[data-pv="${id}"]`);
 
-    // Una preventa solo solicitada no se puede facturar
+    // Un pedido sin confirmar se factura por lo pedido
     await fila("PVI-000006").locator("[data-sel]").check();
     await page.click('[data-action="abrirFactura"]');
-    assert.match(await page.locator("#crear-factura").textContent(), /Solo se facturan preventas asignadas.*Ditto Premium Collection ENG/);
+    assert.match(await page.locator("#crear-factura").textContent(), /Ditto Premium Collection ENG.*54/);
     await fila("PVI-000006").locator("[data-sel]").uncheck();
 
     // Carrito: tres preventas asignadas del mismo lanzamiento
@@ -223,7 +229,7 @@ test("factura de compra: las preventas seleccionadas pasan a Compras e Inventari
     await toast(page, /Factura 30th2 registrada: 3 productos pasaron a Inventario/);
 
     // Queda en Compras con el detalle abierto: productos, despacho como ítem y totales
-    assert.equal(await page.locator('.nav-item.active').getAttribute("data-nav"), "compras");
+    assert.equal(await page.locator('.nav-item.active').getAttribute("data-nav"), "preventas");
     assert.doesNotMatch(await page.locator("#cp-tbody").textContent(), /CP-000/, "no se muestra el correlativo interno CP");
     const detalle = page.locator(".detalle-compra");
     assert.match(await detalle.textContent(), /Binder Collection.*Mini Tin.*Despacho.*\$15\.000.*Total factura\$1\.039\.953/s);
@@ -257,12 +263,12 @@ test("factura de compra: las preventas seleccionadas pasan a Compras e Inventari
     assert.match(await unidades.first().textContent(), /1 \/ 10.*Disponible/s);
 
     // Anular (administrador) devuelve las preventas a asignadas
-    await page.click('[data-nav="compras"]');
+    await irFacturas(page);
     await page.locator("#cp-tbody tr.fila-compra", { hasText: "30th2" }).locator('[data-action="anularCompra"]').click();
     await modal(page).locator(".btn.danger, [data-confirm]").first().click();
     await toast(page, /Factura 30th2 anulada/);
     await page.click('[data-nav="preventas"]');
-    assert.match(await fila("PVI-000001").textContent(), /Asignada/);
+    assert.match(await fila("PVI-000001").textContent(), /Confirmado/);
     assert.deepEqual(errores, []);
   } finally {
     await browser.close();
@@ -310,7 +316,7 @@ test("venta desde Inventario: cantidad en la fila, descuento, comisión TUU, sto
     assert.match(await page.locator("#inv-tbody .detalle-compra").textContent(), /OC-\d{4}.*Maria Soto/s);
 
     // La factura de compra acumula lo vendido
-    await page.click('[data-nav="compras"]');
+    await irFacturas(page);
     assert.match(await page.locator("#cp-tbody tr.fila-compra", { hasText: "30th-DECK" }).textContent(), /6 \/ 24.*Vendiendo/s);
 
     // Tablero de Ventas: la OC aparece en la lista del mes y en el ranking
@@ -862,7 +868,7 @@ test("Compras: PDF de la factura (subir y ver)", { skip }, async () => {
     const pdfjs = path.join(ERP, "..", "node_modules", "pdfjs-dist", "build");
     await page.route("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/*", (r) =>
       r.fulfill({ path: path.join(pdfjs, r.request().url().split("/").pop()), contentType: "application/javascript" }));
-    await page.click('[data-nav="compras"]');
+    await irFacturas(page);
     const boton = page.locator('#cp-tbody [data-action="pdfCompra"]').first();
     assert.equal((await boton.textContent()).trim(), "Subir PDF");
     await boton.click();
@@ -1093,7 +1099,7 @@ test("orden de compra: desde Preventas queda en tránsito (no vendible) y al con
     await page.click('[data-action="tab"][data-id="inventario.stock"]');
 
     // Confirmar la factura: el stock se libera.
-    await page.click('[data-nav="compras"]');
+    await irFacturas(page);
     await page.locator(".detalle-compra").waitFor().catch(async () => { await cp.click(); });
     await page.click('.detalle-compra [data-action="confirmarFacturaOc"]');
     await modal(page).locator('input[name="factura"]').fill("F-778");
@@ -1686,7 +1692,7 @@ test("compras: al pinchar un producto de la factura se ven sus unidades vendidas
   const browser = await chromium.launch();
   try {
     const { page, errores } = await abrir(browser);
-    await page.click('[data-nav="compras"]');
+    await irFacturas(page);
     await page.locator('#cp-tbody tr[data-action="verCompra"]').first().click();
     const linea = page.locator('#cp-tbody tr[data-action="verLineaCompra"]').first();
     await linea.click();
@@ -1879,6 +1885,110 @@ test("caja: un ticket pasado con pago pendiente muestra si la deuda ya se pagó"
       GS.setData(r.data); GS.render();
     }, tid);
     assert.match(await page.locator("#caja-cuerpo tr", { hasText: "Deudor Caja" }).textContent(), /deuda pagada el 20-06-2025/);
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Compras: abre en Pedidos; pedido sin fecha, volver a comprar un producto en inventario y facturarlo", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    assert.equal(await page.locator("#nav .nav-item", { hasText: "Preventas" }).count(), 0);
+    await page.locator("#nav .nav-item", { hasText: "Compras" }).click();
+    assert.deepEqual(await page.locator(".tabs .tab").allTextContents(), ["Pedidos", "Facturas"]);
+    assert.equal(await page.locator(".tabs .tab.active").textContent(), "Pedidos");
+
+    // Marcar un producto en inventario y pedirlo de nuevo, sin fecha
+    await page.click('[data-action="quitarFiltrosPv"]');
+    const cb = page.locator("#pv-tbody [data-recompra]").first();
+    const origen = await cb.getAttribute("data-recompra");
+    await cb.check();
+    await page.click('[data-action="recomprarPedido"]');
+    await modal(page).locator("[data-rc-cant]").fill("4");
+    await modal(page).locator('[type="submit"]').click();
+    await toast(page, /Pedido PVI-\d+ creado/);
+    const nuevo = await page.evaluate((o) => { const l = GS.state.data.preventas; const a = l.find((x) => x.id === o); return l.find((x) => x.estado === "solicitada" && x.productoId === a.productoId).id; }, origen);
+    const fila = page.locator(`#pv-tbody tr[data-pv="${nuevo}"]`);
+    assert.match(await fila.textContent(), /Sin fecha/);
+    assert.match(await page.locator('.pedido-chip[data-pedido=""]').textContent(), /Sin fecha/);
+    await page.click('[data-nav="dashboard"]');
+    assert.match(await page.locator("#view").textContent(), /Pedidos por llegar.*Sin fecha/s);
+
+    // Llega la factura: sin confirmar cantidades
+    await page.click('[data-nav="preventas"]');
+    await fila.locator("[data-sel]").check();
+    await page.click('[data-action="abrirFactura"]');
+    await page.fill("#cf-numero", "IMX-1");
+    await page.click('#crear-factura [type="submit"]');
+    await toast(page, /Factura IMX-1 registrada/);
+    assert.equal(await page.locator(".tabs .tab.active").textContent(), "Facturas");
+    assert.equal(await page.evaluate(() => GS.state.data.compras.find((c) => c.factura === "IMX-1").unidades), 4);
+
+    // Compra con factura directa de un producto ya creado
+    await page.click('[data-nav="preventas"]');
+    await page.locator("#pv-tbody [data-recompra]").first().check();
+    await page.click('[data-action="recomprarFactura"]');
+    await modal(page).locator("[data-rc-cant]").fill("2");
+    await modal(page).locator('[name="factura"]').fill("IMX-2");
+    await modal(page).locator('[type="submit"]').click();
+    await toast(page, /Compra CP-\d+ registrada/);
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("marca: se elige o se escribe al pedir; los productos antiguos quedan como pendiente prioritario", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    const aviso = page.locator(".aviso-marcas");
+    const total = await page.evaluate(() => GS.state.data.productos.length);
+    assert.match(await aviso.textContent(), new RegExp(`Pendiente prioritario: ${total} productos no tienen marca`));
+
+    // Pedido: la marca se detecta del nombre; "Otra" abre el campo para escribirla
+    await page.click('[data-nav="preventas"]');
+    const form = page.locator("#agregar-preventa");
+    await form.locator('[name="producto"]').fill("MITOS Y LEYENDAS - Hijos de Daana - Booster Box ESP");
+    assert.equal(await form.locator('[name="marca"]').inputValue(), "MyL");
+    await form.locator('[name="producto"]').fill("Protectores Matte Negro");
+    assert.equal(await form.locator('[name="marca"]').inputValue(), "");
+    await form.locator('[name="solicitado"]').fill("10");
+    await form.locator('[name="costoNeto"]').fill("5000");
+    await form.locator('button[type="submit"]').click();
+    await form.locator(".form-error.show", { hasText: "Elige la marca" }).waitFor();
+    assert.equal(await form.locator('[name="marcaOtra"]').isVisible(), false);
+    await form.locator('[name="marca"]').selectOption("__otra");
+    assert.equal(await form.locator('[name="marcaOtra"]').evaluate((x) => x === document.activeElement), true);
+    await form.locator('button[type="submit"]').click();
+    await form.locator(".form-error.show", { hasText: "Escribe cuál es la marca" }).waitFor();
+    await page.keyboard.press("Tab");
+    await form.locator('[name="marcaOtra"]').pressSequentially("Dragon Shield");
+    await form.locator('button[type="submit"]').click();
+    await page.click('[data-action="guardarListaPv"]');
+    await toast(page, /PVI-\d+ agregado/);
+    assert.match(await page.locator("#pv-tbody tr", { hasText: "Protectores Matte Negro" }).textContent(), /Dragon Shield/);
+    // La marca escrita queda en la lista para la próxima vez y como filtro
+    assert.equal(await form.locator('[name="marca"] option[value="Dragon Shield"]').count(), 1);
+    await page.locator('[data-filter="preventas.marca"]').selectOption("Dragon Shield");
+    assert.equal(await page.locator("#pv-tbody tr").count(), 1);
+
+    // Pendiente: propuestas revisables, y lo que queda sin asignar sigue pendiente
+    await page.click('[data-nav="dashboard"]');
+    await page.click('[data-action="asignarMarcas"]');
+    const m = modal(page);
+    assert.equal(await m.locator("[data-mm]").count(), total);
+    await m.locator("[data-mm-q]").fill("mini tin");
+    await m.locator('.marcas-barra select').selectOption("TopDeck");
+    await m.locator("[data-mm-aplicar]").click();
+    await m.locator("[data-mm-q]").fill("");
+    await m.locator('[data-mm] select').first().selectOption("");
+    await m.locator('[type="submit"]').click();
+    await toast(page, new RegExp(`Marca guardada en ${total - 1} productos`));
+    assert.match(await aviso.textContent(), /1 producto no tiene marca/);
+    assert.equal(await page.evaluate(() => GS.state.data.productos.find((p) => p.nombre === "Mini Tin").marca), "TopDeck");
     assert.deepEqual(errores, []);
   } finally {
     await browser.close();

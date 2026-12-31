@@ -17,15 +17,15 @@
 const Compras = {
   crear(p, user) {
     const ids = Array.from(new Set((Array.isArray(p.preventas) ? p.preventas : []).map(String)));
-    if (!ids.length) throw new AppError('Selecciona al menos una preventa asignada.');
+    if (!ids.length) throw new AppError('Selecciona al menos un pedido.');
     const pvs = ids.map((id) => {
       const pv = Preventas.requerir(id);
-      if (pv.estado !== 'asignada' || !(pv.asignado > 0)) {
-        throw new AppError('La preventa ' + pv.id + ' no está asignada: solo se facturan preventas con cantidad asignada.');
-      }
-      return pv;
+      // Confirmar la cantidad es opcional: un pedido sin confirmar se factura por lo solicitado.
+      const cantidad = pv.estado === 'solicitada' ? pv.solicitado : pv.estado === 'asignada' ? pv.asignado : 0;
+      if (!(cantidad > 0)) throw new AppError('El pedido ' + pv.id + ' no se puede facturar: ya tiene factura o no tiene cantidad.');
+      return Object.assign({}, pv, { asignado: cantidad });
     });
-    if (new Set(pvs.map((pv) => pv.proveedorId)).size > 1) throw new AppError('Todas las preventas de una factura deben ser del mismo proveedor.');
+    if (new Set(pvs.map((pv) => pv.proveedorId)).size > 1) throw new AppError('Todos los pedidos de una factura deben ser del mismo proveedor.');
     const prov = Proveedores.requerir(pvs[0].proveedorId);
 
     const esOc = p.esOc === true;
@@ -53,7 +53,7 @@ const Compras = {
     });
     Db.insert('Compras', compra);
     Db.insertMany('Compras_Lineas', lineas);
-    pvs.forEach((pv) => Db.update('Preventas', pv.id, Object.assign({ estado: 'recibida' }, Util.sello(user))));
+    pvs.forEach((pv) => Db.update('Preventas', pv.id, Object.assign({ estado: 'recibida', asignado: pv.asignado }, Util.sello(user))));
     Audit.log(user, 'crear', 'Compra', compra.id, {
       proveedor: prov.nombre, factura: factura, oc: oc, neto: neto, despacho: despacho, preventas: ids.join(', '),
     });
@@ -175,7 +175,7 @@ const Compras = {
     const cantidad = Util.entero(p.cantidad, 'La cantidad', { requerido: true, min: 1 });
     const costoNeto = Util.monto(p.costoNeto, 'El precio unitario neto', { requerido: true });
     if (!p.productoId) Util.texto(p.producto, 'El producto', { requerido: true, max: 200 });
-    const prod = p.productoId ? Productos.requerir(p.productoId) : Productos.resolverTexto(p.producto, p.pvp, user);
+    const prod = p.productoId ? Productos.completarMarca(Productos.requerir(p.productoId), p.marca, user) : Productos.resolverTexto(p.producto, p.pvp, user, null, p.marca);
     if (!prod.activo) throw new AppError('El producto está archivado.');
     const sello = Util.sello(user, true);
     const pv = Object.assign({
@@ -407,6 +407,7 @@ const Compras = {
         edicion: prod.edicion,
         idioma: prod.idioma,
         tipo: prod.tipo,
+        marca: prod.marca || '',
         imagen: prod.imagen || '',
         netoLinea: l.cantidad * l.costoNeto,
         despachoUnidad: l.cantidad ? l.despacho / l.cantidad : 0,

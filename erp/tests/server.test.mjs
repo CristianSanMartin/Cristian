@@ -44,7 +44,7 @@ test("instalar crea las hojas, el administrador y el proveedor Asmodee", () => {
   assert.deepEqual([a.id, a.despachoUmbral, a.despachoMonto], ["PRV-001", 1000000, 15000]);
   // reinstalar no duplica nada ni da permisos a terceros
   s.as("intruso@gmail.com").run("instalar()");
-  assert.equal(s.as("admin@gsprime.cl").ok("bootstrap").data.proveedores.length, 1);
+  assert.equal(s.as("admin@gsprime.cl").ok("bootstrap").data.proveedores.length, 3);
   assert.equal(s.as("intruso@gmail.com").call("bootstrap").code, "NO_AUTORIZADO");
 });
 
@@ -175,7 +175,7 @@ test("validaciones al solicitar", () => {
   const s = createServer();
   const { prods } = preventa30th(s);
   const base = { proveedorId: asmodee(s).id, productoId: prods.binderEng.id, lanzamiento: "2026-10-02", solicitado: 1, costoNeto: 1 };
-  assert.match(errorDe(s.call("guardarPreventa", { ...base, lanzamiento: "" })), /lanzamiento es obligatoria/);
+  assert.match(errorDe(s.call("guardarPreventa", { ...base, lanzamiento: "ayer" })), /formato de fecha/);
   assert.match(errorDe(s.call("guardarPreventa", { ...base, solicitado: "" })), /cantidad solicitada es obligatoria/);
   assert.match(errorDe(s.call("guardarPreventa", { ...base, solicitado: -1 })), /mayor o igual a 0/);
   assert.match(errorDe(s.call("guardarPreventa", { ...base, costoNeto: 1.555 })), /2 decimales/);
@@ -207,7 +207,7 @@ test("proveedores: nombre único, archivado bloquea nuevas preventas", () => {
   const s = createServer();
   assert.match(errorDe(s.call("guardarProveedor", { nombre: "asmodee" })), /Ya existe/);
   const otro = s.ok("guardarProveedor", { nombre: "Distribuidora Central", despachoMonto: 5000 }).result;
-  assert.equal(otro.id, "PRV-002");
+  assert.equal(otro.id, "PRV-004");
   s.ok("archivarProveedor", { id: otro.id, activo: false });
   const prod = producto(s);
   assert.match(errorDe(s.call("guardarPreventa", { proveedorId: otro.id, productoId: prod.id, lanzamiento: "2026-10-02", solicitado: 1, costoNeto: 1 })), /archivado/);
@@ -349,7 +349,7 @@ test("si el nombre no indica idioma, el producto queda sin idioma (no se asume E
 test("si la preventa tiene errores no se crea el producto escrito", () => {
   const s = createServer();
   const antes = s.ok("bootstrap").data.productos.length;
-  assert.match(errorDe(s.call("guardarPreventa", { proveedorId: asmodee(s).id, producto: "POKEMON TCG X - BOOSTER BOX ENG", solicitado: 1, costoNeto: 1 })), /lanzamiento es obligatoria/);
+  assert.match(errorDe(s.call("guardarPreventa", { proveedorId: asmodee(s).id, producto: "POKEMON TCG X - BOOSTER BOX ENG", solicitado: "", costoNeto: 1 })), /cantidad solicitada es obligatoria/);
   assert.equal(s.ok("bootstrap").data.productos.length, antes);
 });
 
@@ -410,7 +410,7 @@ test("factura de compra desde preventas: pasan a inventario con el despacho pror
   ] });
 
   // Validaciones: solo preventas asignadas, N° de factura y fecha obligatorios
-  assert.match(errorDe(s.call("crearCompra", { preventas: [], factura: "1", fecha: "2026-10-02" })), /al menos una preventa/);
+  assert.match(errorDe(s.call("crearCompra", { preventas: [], factura: "1", fecha: "2026-10-02" })), /al menos un pedido/);
   assert.match(errorDe(s.call("crearCompra", { preventas: [p.binderEng.id], fecha: "2026-10-02" })), /N° de factura es obligatorio/);
   assert.match(errorDe(s.call("crearCompra", { preventas: [p.binderEng.id], factura: "30th2" })), /fecha de la factura es obligatoria/);
 
@@ -435,7 +435,7 @@ test("factura de compra desde preventas: pasan a inventario con el despacho pror
   assert.equal(pv(s, p.binderEng.id).estado, "recibida");
   assert.equal(pv(s, p.binderEng.id).factura, "30th2");
   assert.match(errorDe(s.call("registrarAsignacion", { lineas: [{ id: p.binderEng.id, asignado: 1 }] })), /ya pasó a una compra/);
-  assert.match(errorDe(s.call("crearCompra", { preventas: [p.binderEng.id], factura: "otra", fecha: "2026-10-02" })), /no está asignada/);
+  assert.match(errorDe(s.call("crearCompra", { preventas: [p.binderEng.id], factura: "otra", fecha: "2026-10-02" })), /no se puede facturar/);
 
   // N° de factura único por proveedor
   assert.match(errorDe(s.call("crearCompra", { preventas: [p.deck.id], factura: "30TH2", fecha: "2026-10-30" })), /ya está registrada \(CP-0001\)/);
@@ -490,7 +490,7 @@ test("orden de compra del proveedor: stock en tránsito hasta confirmar la factu
   // No se puede vender ni sacar como premio/uso interno.
   assert.match(errorDe(s.call("crearVenta", { fecha: "2026-10-05", lineas: [{ productoId: prods.miniTin.id, cantidad: 1 }] })), /no hay unidades/);
   assert.match(errorDe(s.call("registrarSalida", { productoId: prods.miniTin.id, cantidad: 1, motivo: "interno", fecha: "2026-10-05" })), /no hay|quedan 0|Stock/i);
-  assert.match(errorDe(s.call("crearCompra", { preventas: [p.binderEsp.id], esOc: true, oc: "as-7781", fecha: "2026-10-02" })), /no está asignada|ya está registrada/);
+  assert.match(errorDe(s.call("crearCompra", { preventas: [p.binderEsp.id], esOc: true, oc: "as-7781", fecha: "2026-10-02" })), /no se puede facturar|ya está registrada/);
   // El pago va a la OC como a cualquier factura.
   s.ok("registrarPagoCompra", { compraId: c.id, fecha: "2026-10-03", monto: Math.round(compra.total), cuenta: "banco" });
   assert.equal(s.ok("bootstrap").data.compras.find(x => x.id === c.id).porPagar, 0);
@@ -2177,4 +2177,48 @@ test("pago con cartas: la venta queda pagada y la compra de singles aparece en l
   const t2 = s.ok("guardarTicket", { cajaId: caja2.id, cliente: "Beto", lineas: [{ categoria: "Singles", monto: 3000 }], pagos: [{ medio: "cartas", monto: 3000 }] }).result;
   s.ok("anularTicket", { id: t2.id });
   assert.equal(s.ok("bootstrap").data.cajas.find(c => c.id === caja2.id).tickets.filter(x => x.tipo === "egreso" && x.estado === "abierto").length, 0);
+});
+
+test("pedidos: sin fecha de lanzamiento y sin confirmar se facturan por lo pedido; el último costo usa la fecha de creación", () => {
+  const s = createServer();
+  const { prods } = preventa30th(s);
+  const base = { proveedorId: asmodee(s).id, productoId: prods.binderEng.id, costoNeto: 30000 };
+  const a = s.ok("guardarPreventa", { ...base, solicitado: 7 }).result;
+  const d = s.ok("bootstrap").data;
+  assert.ok(!d.preventas.find((x) => x.id === a.id).lanzamiento);
+  assert.match(d.preventas.find((x) => x.id === a.id).fechaRef, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(d.preventas[d.preventas.length - 1].id, a.id, "sin fecha: al final");
+  s.ok("crearCompra", { preventas: [a.id], factura: "SF-1", fecha: "2026-12-30" });
+  const pv1 = s.ok("bootstrap").data.preventas.find((x) => x.id === a.id);
+  assert.deepEqual([pv1.estado, pv1.asignado, pv1.diferencia], ["recibida", 7, 0]);
+  const cero = s.ok("guardarPreventa", { ...base, solicitado: 5 }).result;
+  s.ok("registrarAsignacion", { lineas: [{ id: cero.id, asignado: 0 }] });
+  assert.match(errorDe(s.call("crearCompra", { preventas: [cero.id], factura: "SF-2", fecha: "2026-12-30" })), /no se puede facturar/);
+  assert.deepEqual(s.ok("bootstrap").data.proveedores.map((x) => x.nombre).sort(), ["Asmodee", "Fénix", "Imexporta"]);
+});
+
+test("marca: se guarda bien escrita, distingue productos iguales de otra marca y se completa en los antiguos", () => {
+  const s = createServer();
+  const prov = asmodee(s).id;
+  const pedir = (producto, marca) => s.ok("guardarPreventa", { proveedorId: prov, producto, marca, solicitado: 1, costoNeto: 100 }).result.productoId;
+  const prod = (id) => s.ok("bootstrap").data.productos.find((x) => x.id === id);
+  const a = pedir("Protectores Negro", "top deck");
+  const b = pedir("Protectores Negro", "GameGenic");
+  assert.notEqual(a, b);
+  assert.deepEqual([prod(a).marca, prod(a).nombreCompleto, prod(b).marca], ["TopDeck", "TopDeck – Protectores Negro", "GameGenic"]);
+  assert.equal(pedir("Protectores Negro", "TopDeck"), a);
+  assert.equal(pedir("TopDeck – Protectores Negro", "TopDeck"), a, "también como aparece en el catálogo");
+  const c = pedir("Dados Rojos", "Chessex");
+  assert.equal(prod(pedir("Dados Azules", "chessex")).marca, "Chessex", "la marca escrita se reutiliza");
+  const m = prod(pedir("MITOS Y LEYENDAS - HIJOS DE DAANA - BOOSTER BOX ESP"));
+  assert.deepEqual([m.marca, m.edicion, m.nombre], ["MyL", "Hijos De Daana", "Booster Box"]);
+  // Producto antiguo sin marca: la toma al pedirlo de nuevo, y editar sin indicar marca no la borra.
+  const viejo = s.ok("guardarProducto", { nombre: "Mini Tin", edicion: "X", idioma: "ENG", tipo: "Tin / Mini Tin" }).result;
+  assert.equal(viejo.marca, "");
+  assert.equal(pedir("X - Mini Tin ENG", "Pokémon"), viejo.id);
+  s.ok("guardarProducto", { id: viejo.id, nombre: "Mini Tin", edicion: "X", idioma: "ENG", tipo: "Tin / Mini Tin" });
+  assert.equal(prod(viejo.id).marca, "Pokémon");
+  s.ok("fijarMarcas", { marcas: [{ productoId: c, marca: "Mitos y Leyendas" }] });
+  assert.equal(prod(c).marca, "MyL");
+  assert.match(errorDe(s.call("fijarMarcas", { marcas: [{ productoId: c, marca: "" }] })), /Falta la marca/);
 });

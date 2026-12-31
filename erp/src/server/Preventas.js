@@ -1,5 +1,6 @@
 /**
- * Preventas (DISENO.md, sección 6).
+ * Pedidos a proveedores (DISENO.md, sección 6). En pantalla se llaman "Pedidos" (pestaña de Compras);
+ * por dentro conservan el nombre "Preventas" (hoja, llaves PVI) para no tocar los datos existentes.
  *
  * La unidad es el producto solicitado, no la proforma: cada fila (PVI-000001)
  * es un producto pedido a un proveedor, con su fecha de lanzamiento, lo
@@ -10,6 +11,11 @@
  * Estados: solicitada → asignada (o sin_asignacion) → en_compra → recibida.
  */
 const Preventas = {
+  /** Fecha para saber cuál pedido es el más reciente: su lanzamiento o, si no tiene, el día en que se creó. */
+  fechaRef(pv) {
+    return pv.lanzamiento || String(pv.creadoEn || '').slice(0, 10);
+  },
+
   EDITABLES: ['solicitada', 'asignada', 'sin_asignacion'],
 
   guardar(p, user) {
@@ -24,13 +30,13 @@ const Preventas = {
     Imagenes.validar(p.imagen);
     const datos = {
       proveedorId: prov.id,
-      lanzamiento: Util.fecha(p.lanzamiento, 'La fecha de lanzamiento', { requerido: true }),
+      lanzamiento: Util.fecha(p.lanzamiento, 'La fecha de lanzamiento'),   // opcional
       solicitado: Util.entero(p.solicitado, 'La cantidad solicitada', { requerido: true }),
       costoNeto: Util.monto(p.costoNeto, 'El costo neto unitario', { requerido: true }),
       notas: Util.texto(p.notas, 'Las notas', { max: 500 }),
     };
     // El producto llega como ID (editar) o como texto escrito (agregar): el texto se resuelve o se crea.
-    const prod = p.productoId ? Productos.requerir(p.productoId) : Productos.resolverTexto(p.producto, p.pvp, user, p.imagen);
+    const prod = p.productoId ? Productos.requerir(p.productoId) : Productos.resolverTexto(p.producto, p.pvp, user, p.imagen, p.marca);
     if (!prod.activo && (!actual || actual.productoId !== prod.id)) throw new AppError('El producto está archivado.');
     datos.productoId = prod.id;
     if (actual) {
@@ -62,8 +68,9 @@ const Preventas = {
         const prov = Proveedores.requerir(x.proveedorId);
         if (!prov.activo) throw new AppError('El proveedor está archivado.');
         Util.texto(x.producto, 'El producto', { requerido: true, max: 200 });
+        Util.texto(x.marca, 'La marca', { max: 40 });
         Imagenes.validar(x.imagen);
-        Util.fecha(x.lanzamiento, 'La fecha de lanzamiento', { requerido: true });
+        Util.fecha(x.lanzamiento, 'La fecha de lanzamiento');
         Util.entero(x.solicitado, 'La cantidad solicitada', { requerido: true });
         Util.monto(x.costoNeto, 'El costo neto unitario', { requerido: true });
       } catch (e) { fila(e); }
@@ -102,13 +109,13 @@ const Preventas = {
 
   _validarEditable(pv) {
     if (Preventas.EDITABLES.indexOf(pv.estado) === -1) {
-      throw new AppError('La preventa ' + pv.id + ' ya pasó a una compra y no se puede modificar.');
+      throw new AppError('El pedido ' + pv.id + ' ya pasó a una compra y no se puede modificar.');
     }
   },
 
   requerir(id) {
     const pv = Db.get('Preventas', String(id || ''));
-    if (!pv) throw new AppError('La preventa ' + (id || '') + ' no existe.', 'NO_ENCONTRADO');
+    if (!pv) throw new AppError('El pedido ' + (id || '') + ' no existe.', 'NO_ENCONTRADO');
     return pv;
   },
 
@@ -127,12 +134,14 @@ const Preventas = {
       const cantidad = asignada ? pv.asignado : pv.solicitado;
       const e = Economia.unidad(pv.costoNeto, precio);
       return Object.assign(pv, {
+        fechaRef: Preventas.fechaRef(pv),
         proveedor: prov ? prov.nombre : '(proveedor eliminado)',
         producto: Productos.nombreCompleto(prod),
         productoNombre: prod.nombre,
         edicion: prod.edicion,
         idioma: prod.idioma,
         tipo: prod.tipo,
+        marca: prod.marca || '',
         imagen: prod.imagen || '',
         pvp: prod.pvp,
         precioVenta: precio,
@@ -149,6 +158,7 @@ const Preventas = {
         margen: e.margen,
       });
     }).sort((a, b) =>
-      a.lanzamiento < b.lanzamiento ? -1 : a.lanzamiento > b.lanzamiento ? 1 : a.producto.localeCompare(b.producto));
+      // Sin fecha de lanzamiento: al final.
+      (a.lanzamiento || '9999').localeCompare(b.lanzamiento || '9999') || a.producto.localeCompare(b.producto));
   },
 };

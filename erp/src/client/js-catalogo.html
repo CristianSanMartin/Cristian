@@ -14,6 +14,132 @@
   /** Misma interpretación que el servidor (Nombres.js), entregada por index.html. */
   GS.interpretarNombre = window.interpretarNombre;
 
+  /* ---------- marca ---------- */
+
+  /** Marcas para elegir: las fijas y las que ya se escribieron en algún producto. */
+  GS.marcas = () => {
+    const fijas = data().catalogos.marcas;
+    return fijas.concat(Array.from(new Set(data().productos.map((p) => p.marca).filter((m) => m && !fijas.includes(m)))).sort((a, b) => a.localeCompare(b)));
+  };
+  GS.marcaPill = (m) => (m ? '<span class="pill marca nowrap">' + esc(m) + '</span>' : '<span class="pill late nowrap" title="Falta asignar la marca">sin marca</span>');
+
+  /** Lista de marcas con "Otra…", que abre al lado un campo para escribirla. opts: { id, vacio } */
+  GS.campoMarca = (valor, opts) => {
+    const o = opts || {};
+    const lista = GS.marcas();
+    if (valor && !lista.includes(valor)) lista.push(valor);
+    return '<div class="campo-marca" data-marca><select name="marca"' + (o.id ? ' id="' + o.id + '"' : ' aria-label="Marca"') + '>' +
+      GS.options([{ value: '', label: o.vacio || 'Elige…' }].concat(lista.map((m) => ({ value: m, label: m })), [{ value: '__otra', label: 'Otra…' }]), valor || '') +
+      '</select><input name="marcaOtra" maxlength="40" autocomplete="off" placeholder="¿Cuál?" aria-label="Escribe la marca" hidden></div>';
+  };
+  const marcaDe = (root) => (root.matches('[data-marca]') ? root : root.querySelector('[data-marca]'));
+  const verOtra = (c) => { c.querySelector('input').hidden = c.querySelector('select').value !== '__otra'; };
+  /** Marca elegida o escrita ('' = ninguna). */
+  GS.leerMarca = (root) => {
+    const c = marcaDe(root);
+    const v = c.querySelector('select').value;
+    if (v !== '__otra') return v;
+    const otra = c.querySelector('input').value.trim();
+    if (!otra) throw new Error('Escribe cuál es la marca.');
+    return otra;
+  };
+  GS.ponerMarca = (root, valor, otra) => {
+    const c = marcaDe(root);
+    const sel = c.querySelector('select');
+    if (valor && valor !== '__otra' && !Array.from(sel.options).some((x) => x.value === valor)) sel.add(new Option(valor, valor), sel.options.length - 1);
+    sel.value = valor || '';
+    c.querySelector('input').value = otra || '';
+    verOtra(c);
+  };
+  document.addEventListener('change', (e) => {
+    const c = e.target.tagName === 'SELECT' && e.target.closest('[data-marca]');
+    if (!c) return;
+    verOtra(c);
+    if (e.target.value === '__otra') c.querySelector('input').focus();
+  });
+
+  /** Producto del catálogo para un texto y una marca (misma regla que el servidor), o cómo se crearía si es nuevo. */
+  GS.productoDeTexto = function (texto, marca) {
+    const t = GS.norm(String(texto || '').trim());
+    if (!t) return null;
+    const prods = data().productos;
+    const i = GS.interpretarNombre(texto);
+    const m = marca || i.marca;
+    const calza = (p) => !p.marca || !m || GS.norm(p.marca) === GS.norm(m);
+    const clave = (x) => [x.nombre, x.edicion, x.idioma || ''].map(GS.norm).join('|');
+    const prod = prods.find((p) => GS.norm(p.id) === t) || prods.find((p) => GS.norm(p.nombreCompleto) === t && calza(p)) || prods.find((p) => clave(p) === clave(i) && calza(p));
+    return prod ? { prod: prod } : { nuevo: i, detectado: i.idioma };
+  };
+
+  /* ---------- pendiente prioritario: productos sin marca ---------- */
+
+  const sinMarca = () => data().productos.filter((p) => p.activo && !p.marca);
+
+  /** Propuesta para un producto antiguo: por lo que dice su nombre o, si no, por su tipo. Siempre la confirma la persona. */
+  function sugerirMarca(p) {
+    const texto = [p.edicion, p.nombre].filter(Boolean).join(' ');
+    const porNombre = GS.interpretarNombre(texto).marca || (/\bgg\b/i.test(texto) ? 'GameGenic' : '');
+    if (porNombre) return { marca: porNombre, por: 'por el nombre' };
+    return ['Accesorios', 'Otro'].includes(p.tipo) ? { marca: '', por: '' } : { marca: 'Pokémon', por: 'por el tipo' };
+  }
+
+  GS.avisoMarcas = () => {
+    const n = GS.puede('operador') ? sinMarca().length : 0;
+    return !n ? '' : '<div class="notice warn aviso-marcas"><span><strong>Pendiente prioritario:</strong> ' + n + (n === 1 ? ' producto no tiene' : ' productos no tienen') + ' marca.</span>' +
+      '<button type="button" class="btn small" data-action="asignarMarcas">Asignar marcas</button></div>';
+  };
+
+  GS.actions.asignarMarcas = () => {
+    const prods = sinMarca().sort((a, b) => a.nombreCompleto.localeCompare(b.nombreCompleto));
+    if (!prods.length) return;
+    GS.formModal({
+      title: 'Asignar marcas',
+      size: 'wide',
+      submitLabel: 'Guardar marcas',
+      fields: () => '<p class="hint" style="margin-top:0;">Las marcadas como "sugerida" son una propuesta: revísalas antes de guardar. Lo que dejes en "Sin asignar" sigue pendiente.</p>' +
+        '<div class="marcas-barra"><input type="search" data-mm-q placeholder="Buscar producto…" aria-label="Buscar producto">' + GS.campoMarca('', { vacio: 'Marca para los visibles…' }) +
+        '<button type="button" class="btn small secondary" data-mm-aplicar>Aplicar a los visibles</button><span class="muted" data-mm-n></span></div>' +
+        '<div class="table-wrap marcas-tabla"><table class="data-table" style="min-width:0"><thead><tr><th>Producto</th><th>Tipo</th><th>Marca</th></tr></thead><tbody>' +
+        prods.map((p) => {
+          const s = sugerirMarca(p);
+          return '<tr data-mm="' + esc(p.id) + '" data-texto="' + esc(GS.norm(p.nombreCompleto + ' ' + p.tipo + ' ' + p.id)) + '"><td><span class="cell-strong">' + esc(p.nombreCompleto) + '</span><div class="cell-dim">' + esc(p.id) + '</div></td>' +
+            '<td>' + esc(p.tipo) + '</td><td>' + GS.campoMarca(s.marca, { vacio: 'Sin asignar' }) + '<div class="cell-dim" data-mm-sug>' + (s.marca ? 'sugerida ' + s.por : '') + '</div></td></tr>';
+        }).join('') + '</tbody></table></div>',
+      onMount: (form) => {
+        const filas = Array.from(form.querySelectorAll('[data-mm]'));
+        const barra = form.querySelector('.marcas-barra');
+        const contar = () => {
+          const n = filas.filter((tr) => tr.querySelector('select').value).length;
+          form.querySelector('[data-mm-n]').textContent = n + ' de ' + filas.length + ' con marca';
+        };
+        form.querySelector('[data-mm-q]').addEventListener('input', (e) => {
+          const q = GS.norm(e.target.value.trim());
+          filas.forEach((tr) => { tr.hidden = !!q && !tr.dataset.texto.includes(q); });
+        });
+        // Enter en el buscador no guarda.
+        barra.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); });
+        form.querySelector('[data-mm-aplicar]').addEventListener('click', () => {
+          let m;
+          try { m = GS.leerMarca(barra); } catch (e) { return GS.toast(e.message, true); }
+          if (!m) return GS.toast('Elige primero la marca.', true);
+          filas.filter((tr) => !tr.hidden).forEach((tr) => { GS.ponerMarca(tr, m); tr.querySelector('[data-mm-sug]').textContent = ''; });
+          contar();
+        });
+        form.addEventListener('change', (e) => {
+          const tr = e.target.closest('[data-mm]');
+          if (tr) tr.querySelector('[data-mm-sug]').textContent = '';
+          contar();
+        });
+        contar();
+      },
+      onSubmit: (v, form) => {
+        const marcas = Array.from(form.querySelectorAll('[data-mm]')).map((tr) => ({ productoId: tr.dataset.mm, marca: GS.leerMarca(tr) })).filter((x) => x.marca);
+        if (!marcas.length) throw new Error('Asigna al menos una marca.');
+        return GS.mutate('fijarMarcas', { marcas: marcas }, (r) => 'Marca guardada en ' + r.cantidad + (r.cantidad === 1 ? ' producto' : ' productos'));
+      },
+    });
+  };
+
   /* ---------- productos ---------- */
 
   // Por defecto se ocultan los productos sin unidades (ni disponibles ni en tránsito); se ven con "Todos" o "Sin stock".
@@ -31,6 +157,7 @@
   }
   const RAPIDOS = [
     { value: '', label: 'Todos (incluye sin stock)' },
+    { value: 'sinMarca', label: 'Sin marca' },
     { value: 'sinImagen', label: 'Sin imagen' },
     { value: 'sinIdioma', label: 'Sin idioma' },
     { value: 'conStock', label: 'Con stock (incluye en tránsito)' },
@@ -45,6 +172,7 @@
     return data().productos
       .filter((p) => {
         const st = (info.stock[p.id] || 0) + (info.transito[p.id] || 0);
+        if (f.rapido === 'sinMarca' && p.marca) return false;
         if (f.rapido === 'sinImagen' && p.imagen) return false;
         if (f.rapido === 'sinIdioma' && p.idioma) return false;
         if (f.rapido === 'conStock' && !st) return false;
@@ -129,6 +257,7 @@
       const extra = [p.factor > 1 ? p.factor + ' u. proveedor' : '', p.activo ? '' : 'archivado'].filter(Boolean).join(' · ');
       return '<span class="cell-strong">' + esc(p.nombre) + '</span>' + (extra ? '<div class="cell-dim">' + esc(extra) + '</div>' : '');
     } },
+    { id: 'marca', label: 'Marca', valor: (p) => p.marca || '', texto: (p) => p.marca || 'Sin marca', celda: (p) => GS.marcaPill(p.marca) },
     { id: 'edicion', label: 'Edición', valor: (p) => p.edicion || '', texto: (p) => p.edicion || 'Sin edición', celda: (p) => esc(p.edicion || '—') },
     { id: 'idioma', label: 'Idioma', valor: (p) => p.idioma || '', texto: (p) => p.idioma || 'Sin idioma', celda: (p) => GS.langPill(p.idioma) },
     { id: 'tipo', label: 'Tipo', valor: (p) => p.tipo, celda: (p) => esc(p.tipo) },
@@ -170,15 +299,16 @@
         '</div>';
       el.innerHTML =
         (opts && opts.embebido
-          ? '<div class="btn-row" style="justify-content:space-between;margin-bottom:12px;"><p class="muted" style="margin:0;font-size:13px;">Edita nombre, edición, idioma, tipo, precio y foto de cada producto. Con "Unir" juntas dos productos que son el mismo.</p>' + botones + '</div>'
+          ? '<div class="btn-row" style="justify-content:space-between;margin-bottom:12px;"><p class="muted" style="margin:0;font-size:13px;">Edita nombre, marca, edición, idioma, tipo, precio y foto de cada producto. Con "Unir" juntas dos productos que son el mismo.</p>' + botones + '</div>'
           : '<div class="page-head"><div><h1>Productos</h1><p>Catálogo: cada producto es nombre + edición + idioma.</p></div>' + botones + '</div>') +
+        GS.avisoMarcas() +
         '<div class="filters-bar">' +
         '<div class="select-input"><select data-filter="productos.rapido" aria-label="Filtro rápido">' + GS.options(RAPIDOS, f.rapido) + '</select></div>' +
         '<div class="search-box">' + GS.icon('search') + '<input type="text" data-filter="productos.q" value="' + esc(f.q) + '" placeholder="Buscar por nombre, SKU o código..."></div>' +
         '<div class="select-input"><select data-filter="productos.estado">' + GS.options([{ value: 'activos', label: 'Activos' }, { value: 'archivados', label: 'Archivados' }, { value: '', label: 'Todos' }], f.estado) + '</select></div>' +
         '<span class="count" id="prod-count"></span></div>' +
         '<div class="table-wrap"><table class="data-table compacta"><thead><tr id="prod-thead"></tr></thead><tbody id="prod-tbody"></tbody></table></div>' +
-        '<p class="table-note">Stock = unidades disponibles para vender; las de una OC sin factura se muestran aparte como "en tránsito". Último costo bruto = costo neto de su preventa más reciente + IVA. Margen = precio de venta − último costo bruto (y su % del precio de venta).</p>';
+        '<p class="table-note">Stock = unidades disponibles para vender; las de una OC sin factura se muestran aparte como "en tránsito". Último costo bruto = costo neto de su pedido más reciente + IVA. Margen = precio de venta − último costo bruto (y su % del precio de venta).</p>';
       this.update();
     },
     update() {
@@ -193,8 +323,8 @@
 
   GS.actions.exportarProductos = () => {
     GS.downloadCsv('productos-' + data().hoy + '.csv',
-      ['SKU', 'Nombre', 'Edición', 'Idioma', 'Tipo', 'Factor', 'Código proveedor', 'PVP', 'Precio venta', 'Precio manual', 'Último costo neto', 'Último costo bruto', 'Margen', 'Margen %', 'Stock mínimo', 'Activo'],
-      productosFiltrados().map((p) => [p.id, p.nombre, p.edicion, p.idioma, p.tipo, p.factor, p.codigoProveedor, p.pvp, p.precio, p.precioManual ? 'Sí' : 'No', p.ultimoCosto, Math.round(bruto(p.ultimoCosto)), margen(p) == null ? '' : Math.round(margen(p)), margen(p) == null ? '' : Math.round(1000 * margen(p) / p.precio) / 10, p.stockMinimo, p.activo ? 'Sí' : 'No']));
+      ['SKU', 'Nombre', 'Marca', 'Edición', 'Idioma', 'Tipo', 'Factor', 'Código proveedor', 'PVP', 'Precio venta', 'Precio manual', 'Último costo neto', 'Último costo bruto', 'Margen', 'Margen %', 'Stock mínimo', 'Activo'],
+      productosFiltrados().map((p) => [p.id, p.nombre, p.marca, p.edicion, p.idioma, p.tipo, p.factor, p.codigoProveedor, p.pvp, p.precio, p.precioManual ? 'Sí' : 'No', p.ultimoCosto, Math.round(bruto(p.ultimoCosto)), margen(p) == null ? '' : Math.round(margen(p)), margen(p) == null ? '' : Math.round(1000 * margen(p) / p.precio) / 10, p.stockMinimo, p.activo ? 'Sí' : 'No']));
   };
 
   /** Formulario de producto. También lo usa Preventas para crear un producto sin salir de la línea. */
@@ -211,8 +341,9 @@
           '<div class="form-field full"><label>Nombre como viene del proveedor (opcional)</label><div class="field-row">' +
           '<input name="_raw" placeholder="Ej: POKEMON TCG 30TH CELEBRATION - BINDER COLLECTION ENGLISH">' +
           '<button type="button" class="btn secondary small" data-completar>Completar</button></div>' +
-          '<span class="hint">Pega el nombre de la planilla o factura y se completan edición, nombre, idioma y tipo.</span></div>') +
+          '<span class="hint">Pega el nombre de la planilla o factura y se completan marca, edición, nombre, idioma y tipo.</span></div>') +
         '<div class="form-grid">' +
+        '<div class="form-field"><label for="pf-marca">Marca *</label>' + GS.campoMarca(p.marca, { id: 'pf-marca' }) + '</div>' +
         '<div class="form-field"><label>Edición / colección</label><input name="edicion" list="dl-ediciones" value="' + esc(p.edicion) + '" placeholder="Ej: 30th Celebration">' +
         '<datalist id="dl-ediciones">' + ediciones.map((x) => '<option value="' + esc(x) + '">').join('') + '</datalist></div>' +
         '<div class="form-field"><label>Nombre *</label><input name="nombre" value="' + esc(p.nombre) + '" placeholder="Ej: Binder Collection"></div>' +
@@ -256,6 +387,7 @@
             if (r.edicion) form.elements.edicion.value = r.edicion;
             if (r.nombre) form.elements.nombre.value = r.nombre;
             if (r.idioma) form.elements.idioma.value = r.idioma;
+            if (r.marca) GS.ponerMarca(form, r.marca);
             form.elements.tipo.value = r.tipo;
             form.elements.factor.value = c.tipos[r.tipo] || 1;
             form.elements.nombre.focus();
@@ -263,8 +395,11 @@
         }
         sync();
       },
-      onSubmit: async (v) => {
+      onSubmit: async (v, form) => {
         delete v._raw;
+        delete v.marcaOtra;
+        v.marca = GS.leerMarca(form);
+        if (!v.marca) throw new Error('Elige la marca del producto.');
         if (imagenNueva) v.imagenArchivo = { mime: imagenNueva.mime, base64: imagenNueva.base64 };
         const saved = await GS.mutate('guardarProducto', Object.assign({ id: prod ? prod.id : '' }, v),
           (r) => (prod ? 'Producto actualizado' : 'Producto ' + r.id + ' creado'));
@@ -293,8 +428,8 @@
     if (!p.activo) return GS.mutate('archivarProducto', { id: id, activo: true }, 'Producto reactivado').catch((e) => GS.toast(e.message, true));
     GS.confirm({
       title: 'Archivar producto',
-      message: '<strong>' + esc(p.nombreCompleto) + '</strong> dejará de aparecer al agregar productos a preventas. Puedes reactivarlo cuando quieras.' +
-        (GS.puede('admin') ? '<br><br>Si nunca se usó en una preventa, también puedes <a class="link" data-action="eliminarProducto" data-id="' + esc(p.id) + '">eliminarlo definitivamente</a>.' : ''),
+      message: '<strong>' + esc(p.nombreCompleto) + '</strong> dejará de aparecer al agregar productos a un pedido. Puedes reactivarlo cuando quieras.' +
+        (GS.puede('admin') ? '<br><br>Si nunca se usó en un pedido, también puedes <a class="link" data-action="eliminarProducto" data-id="' + esc(p.id) + '">eliminarlo definitivamente</a>.' : ''),
       confirmLabel: 'Archivar',
       onConfirm: () => GS.mutate('archivarProducto', { id: id, activo: false }, 'Producto archivado'),
     });

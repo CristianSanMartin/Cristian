@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.61.1',
+  version: '2.64.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -49,6 +49,8 @@ const SCHEMA = {
     cols: Object.assign({
       id: 's', nombre: 's', edicion: 's', idioma: 's', tipo: 's', factor: 'n', pvp: 'n', precioVenta: 'n',
       precioManual: 'b', stockMinimo: 'n', imagen: 's', codigoProveedor: 's', activo: 'b', notas: 's',
+      // Marca (MARCAS u otra escrita a mano). Vacía = pendiente de asignar.
+      marca: 's',
     }, AUDIT_COLS),
   },
   /** Una fila = un producto solicitado a un proveedor (PVI-000001). */
@@ -292,6 +294,9 @@ const SCHEMA = {
 
 /** Hojas de versiones anteriores que instalar() elimina si están vacías (Validaciones: siempre, ya no se usa). */
 const HOJAS_OBSOLETAS = ['Pagos', 'Movimientos', 'Preventas_Lineas', 'Validaciones', 'Migracion', 'Migracion_Mapeos', 'Migracion_Caja'];
+
+/** Marcas de productos. Las que se escriban con "Otra" salen de los productos ya guardados. */
+const MARCAS = ['Pokémon', 'MyL', 'TopDeck', 'GameGenic'];
 
 const IDIOMAS = ['ENG', 'ESP', 'JPN', 'Otro'];
 

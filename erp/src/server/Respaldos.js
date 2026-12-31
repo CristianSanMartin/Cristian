@@ -193,6 +193,18 @@ const MIGRACIONES = [
       if (Object.keys(cambios).length) Db.actualizarVarios('Torneo_Jugadores', cambios);
     },
   },
+  {
+    id: '2026-12-30-proveedores-imexporta-fenix',
+    descripcion: 'Proveedores Imexporta (principal de Pokémon) y Fénix (TopDeck y MyL), si aún no existen',
+    fn: (user) => {
+      ['Imexporta', 'Fénix'].forEach((nombre) => {
+        if (Db.all('Proveedores').some((x) => Util.normalizar(x.nombre).indexOf(Util.normalizar(nombre)) !== -1)) return;
+        Db.insert('Proveedores', Object.assign({
+          id: Util.siguienteId('PRV', 3), nombre: nombre, rut: '', contacto: '', despachoUmbral: 0, despachoMonto: 0, activo: true, notas: '',
+        }, Util.sello(user, true)));
+      });
+    },
+  },
 ];
 
 const Respaldos = {

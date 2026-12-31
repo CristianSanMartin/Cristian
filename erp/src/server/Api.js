@@ -42,6 +42,7 @@ function rutas_() {
     guardarProveedor: { rol: 'operador', write: true, fn: Proveedores.guardar },
     archivarProveedor: { rol: 'operador', write: true, fn: Proveedores.cambiarActivo },
 
+    fijarMarcas: { rol: 'operador', write: true, fn: Productos.fijarMarcas },
     guardarProducto: { rol: 'operador', write: true, fn: Productos.guardar },
     precioProducto: { rol: 'operador', vendedor: true, write: true, fn: Productos.cambiarPrecio },
     archivarProducto: { rol: 'operador', write: true, fn: Productos.cambiarActivo },
@@ -306,11 +307,11 @@ const Snapshot = {
     compras.lotes.forEach((l) => { facturaDe[l.preventaId] = { compraId: l.compraId, factura: l.factura }; });
     preventas.forEach((pv) => Object.assign(pv, facturaDe[pv.id] || { compraId: '', factura: '' }));
 
-    // Último costo neto conocido de cada producto (de su preventa con lanzamiento más reciente).
+    // Último costo neto conocido de cada producto (de su pedido más reciente: ver Preventas.fechaRef).
     const ultimoCosto = {};
     preventas.forEach((pv) => {
       const prev = ultimoCosto[pv.productoId];
-      if (!prev || pv.lanzamiento >= prev.fecha) ultimoCosto[pv.productoId] = { fecha: pv.lanzamiento, costo: pv.costoNeto };
+      if (!prev || pv.fechaRef >= prev.fecha) ultimoCosto[pv.productoId] = { fecha: pv.fechaRef, costo: pv.costoNeto };
     });
     const prods = productos.map((p) => {
       const costo = ultimoCosto[p.id] ? ultimoCosto[p.id].costo : 0;
@@ -341,7 +342,7 @@ const Snapshot = {
       cambio: Api.ultimoCambio(),
       user: { email: user.email, nombre: user.nombre, rol: user.rol },
       catalogos: {
-        idiomas: IDIOMAS, tipos: TIPOS_PRODUCTO, canales: CANALES, mediosPago: MEDIOS_PAGO, comisiones: COMISIONES_PAGO,
+        idiomas: IDIOMAS, marcas: MARCAS, tipos: TIPOS_PRODUCTO, canales: CANALES, mediosPago: MEDIOS_PAGO, comisiones: COMISIONES_PAGO,
         categoriasVenta: CATEGORIAS_VENTA, motivosSalida: MOTIVOS_SALIDA, mediosCaja: MEDIOS_CAJA, egresosCaja: EGRESOS_CAJA, categoriasMovimiento: CATEGORIAS_MOVIMIENTO, cuentas: CUENTAS, formatosTorneo: FORMATOS_TORNEO, categoriasTorneo: CATEGORIAS_TORNEO, tiposBazar: TIPOS_BAZAR, preciosBazar: PRECIOS_BAZAR, juegosSingles: JUEGOS_SINGLES, ligasStory: LIGAS_STORY, precioSobre: PRECIO_SOBRE_SUELTO, precioParticipacion: PRECIO_SOBRE_PARTICIPACION, juezPorJugador: JUEZ_POR_JUGADOR,
       },
       proveedores: proveedores,

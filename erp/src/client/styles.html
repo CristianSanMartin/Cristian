@@ -676,7 +676,19 @@ table.data-table.compacta{min-width:880px;font-size:12.5px;}
 .inline-panel-head .muted{font-size:12.5px;}
 @keyframes despliegue{from{opacity:0;transform:translateY(-6px);}to{opacity:1;transform:none;}}
 @media (prefers-reduced-motion: reduce){.inline-panel{animation:none;}}
-.add-grid{display:grid;grid-template-columns:minmax(0,2.6fr) repeat(5,minmax(0,1fr)) auto;gap:10px;align-items:end;}
+.campo-marca{display:flex;flex-direction:column;gap:6px;min-width:0;}
+.campo-marca select,.campo-marca input{width:100%;min-width:0;}
+.campo-marca input[hidden]{display:none;}
+td .campo-marca,.marcas-barra .campo-marca{min-width:130px;}
+td .campo-marca select,td .campo-marca input,.marcas-barra select,.marcas-barra input{background:var(--panel-2);border:1px solid var(--panel-border);border-radius:6px;padding:7px 8px;color:var(--white);font-size:13px;font-family:var(--font-body);}
+.marcas-barra{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin:0 0 12px;}
+.marcas-barra > input{flex:1 1 180px;}
+.marcas-barra > span{align-self:center;font-size:12.5px;}
+.marcas-tabla{max-height:50vh;overflow:auto;}
+.marcas-tabla tr[hidden]{display:none;}
+.pill.marca{color:var(--gold);border-color:rgba(246,180,0,.35);}
+.aviso-marcas{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;}
+.add-grid{display:grid;grid-template-columns:minmax(0,2.4fr) repeat(6,minmax(0,1fr)) auto;gap:10px;align-items:end;}
 .add-grid .form-field > input, .add-grid .form-field > select, .add-grid .field-row select{width:100%;min-width:0;}
 .add-grid .form-field{margin-bottom:10px;}
 .add-grid .span-2{grid-column:span 1;}

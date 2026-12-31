@@ -103,7 +103,7 @@ const Tomas = {
   ultimoCosto() {
     const res = {};
     // Sin lotes: el costo neto de su preventa más reciente.
-    Db.all('Preventas').slice().sort((a, b) => String(a.lanzamiento).localeCompare(String(b.lanzamiento))).forEach((pv) => { res[pv.productoId] = pv.costoNeto; });
+    Db.all('Preventas').slice().sort((a, b) => Preventas.fechaRef(a).localeCompare(Preventas.fechaRef(b))).forEach((pv) => { res[pv.productoId] = pv.costoNeto; });
     Ventas.lotesDisponibles().forEach((l) => { res[l.productoId] = l.costo; });   // vienen del más antiguo al más nuevo
     return res;
   },
