@@ -230,6 +230,13 @@
     const bazar = d.catalogos.tiposBazar || ['Agua', 'Bebida', 'Energética', 'Snack'];
     const preciosBazar = d.catalogos.preciosBazar || {};
     const tipoBazarDef = bazar.indexOf('Bebida') !== -1 ? 'Bebida' : bazar[0];
+    // Lista del bazar en dos grupos (Bebidas y Snacks) con su precio; un tipo antiguo (ej. "Snack") se conserva.
+    const gruposBazar = d.catalogos.gruposBazar || { Bazar: bazar };
+    const opcionesBazar = (sel) => {
+      const op = (x) => '<option value="' + esc(x) + '"' + (x === sel ? ' selected' : '') + '>' + esc(x) + (preciosBazar[x] ? ' · ' + fmt.money(preciosBazar[x]) : '') + '</option>';
+      return (sel && bazar.indexOf(sel) === -1 ? op(sel) : '') +
+        Object.keys(gruposBazar).map((g) => '<optgroup label="' + esc(g) + '">' + gruposBazar[g].map(op).join('') + '</optgroup>').join('');
+    };
     const juegos = d.catalogos.juegosSingles || ['Pokémon', 'MyL'];
     let uidN = 0;
     const filaMonto = (l) => {
@@ -254,12 +261,12 @@
         // Bazar tiene su propio botón: la línea queda fija en Bazar (solo se elige el tipo). Las demás no ofrecen
         // Bazar ni Torneo (las inscripciones llegan desde Torneos); una línea antigua conserva su categoría.
         : esBazar ? '<div class="tk-concepto"><input type="hidden" name="tkCat" value="Bazar"><span class="badge st-pedido" style="align-self:center;justify-self:start;">Bazar</span>' +
-          '<select name="tkTipo" aria-label="Tipo de bazar">' + GS.options(bazar.map((x) => ({ value: x, label: x })), bazar.indexOf(desc) !== -1 ? desc : tipoBazarDef) + '</select>' +
+          '<select name="tkTipo" aria-label="Tipo de bazar">' + opcionesBazar(desc || tipoBazarDef) + '</select>' +
           '<select name="tkJuego" hidden>' + GS.options(juegos, juegos[0]) + '</select><input name="tkDesc" value="" hidden></div>'
         : '<div class="tk-concepto"><select name="tkCat">' + GS.options(cats.filter((c) => (c !== 'Bazar' && c !== 'Torneo') || c === cat), cat) + '</select>' +
           // Singles: de qué juego (Pokémon por defecto).
           '<select name="tkJuego" aria-label="Juego"' + (cat === 'Singles' ? '' : ' hidden') + '>' + GS.options(juegos, (l && l.juego) || juegos[0]) + '</select>' +
-          '<select name="tkTipo"' + (esBazar ? '' : ' hidden') + '>' + GS.options(bazar.map((x) => ({ value: x, label: x })), esBazar && bazar.indexOf(desc) !== -1 ? desc : tipoBazarDef) + '</select>' +
+          '<select name="tkTipo"' + (esBazar ? '' : ' hidden') + '>' + opcionesBazar(esBazar && desc ? desc : tipoBazarDef) + '</select>' +
           // Singles: solo el juego, sin detalle.
           '<input name="tkDesc" placeholder="Detalle (opcional)" value="' + esc(esBazar ? '' : desc) + '"' + (esBazar || cat === 'Singles' ? ' hidden' : '') + '></div>') + '</td>' +
         // Singles: sin cantidad (una línea = un monto); el campo queda en 1 y oculto.

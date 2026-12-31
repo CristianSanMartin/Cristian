@@ -687,6 +687,13 @@ td .campo-marca select,td .campo-marca input,.marcas-barra select,.marcas-barra 
 .marcas-tabla{max-height:50vh;overflow:auto;}
 .marcas-tabla tr[hidden]{display:none;}
 .pill.marca{color:var(--gold);border-color:rgba(246,180,0,.35);}
+.pill.marca-pokemon{color:#f6b400;border-color:rgba(246,180,0,.55);background:rgba(246,180,0,.12);}
+.pill.marca-myl{color:#4fd18b;border-color:rgba(63,174,108,.55);background:rgba(63,174,108,.12);}
+.pill.marca-otra{color:#6cb6ff;border-color:rgba(76,154,255,.55);background:rgba(76,154,255,.12);}
+[data-marca] select[data-color=pokemon]{color:#f6b400;border-color:rgba(246,180,0,.6);}
+[data-marca] select[data-color=myl]{color:#4fd18b;border-color:rgba(63,174,108,.6);}
+[data-marca] select[data-color=otra]{color:#6cb6ff;border-color:rgba(76,154,255,.6);}
+[data-marca] select option{color:initial;}
 .aviso-marcas{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;}
 .add-grid{display:grid;grid-template-columns:minmax(0,2.4fr) repeat(6,minmax(0,1fr)) auto;gap:10px;align-items:end;}
 .add-grid .form-field > input, .add-grid .form-field > select, .add-grid .field-row select{width:100%;min-width:0;}

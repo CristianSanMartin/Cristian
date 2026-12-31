@@ -21,7 +21,9 @@
     const fijas = data().catalogos.marcas;
     return fijas.concat(Array.from(new Set(data().productos.map((p) => p.marca).filter((m) => m && !fijas.includes(m)))).sort((a, b) => a.localeCompare(b)));
   };
-  GS.marcaPill = (m) => (m ? '<span class="pill marca nowrap">' + esc(m) + '</span>' : '<span class="pill late nowrap" title="Falta asignar la marca">sin marca</span>');
+  // Color de cada marca: MyL verde, Pokémon amarillo, las demás azul.
+  GS.marcaColor = (m) => (!m ? '' : GS.norm(m) === 'myl' ? 'myl' : GS.norm(m) === 'pokemon' ? 'pokemon' : 'otra');
+  GS.marcaPill = (m) => (m ? '<span class="pill marca marca-' + GS.marcaColor(m) + ' nowrap">' + esc(m) + '</span>' : '<span class="pill late nowrap" title="Falta asignar la marca">sin marca</span>');
 
   /** Lista de marcas con "Otra…", que abre al lado un campo para escribirla. opts: { id, vacio } */
   GS.campoMarca = (valor, opts) => {
@@ -49,11 +51,17 @@
     if (valor && valor !== '__otra' && !Array.from(sel.options).some((x) => x.value === valor)) sel.add(new Option(valor, valor), sel.options.length - 1);
     sel.value = valor || '';
     c.querySelector('input').value = otra || '';
+    pintarMarca(c);
     verOtra(c);
   };
+  // La lista de marca se pinta con el color de la marca elegida.
+  const pintarMarca = (c) => { const s = c.querySelector('select'); s.dataset.color = s.value && s.value !== '__otra' ? GS.marcaColor(s.value) : ''; };
+  new MutationObserver(() => document.querySelectorAll('[data-marca] select:not([data-pintada])').forEach((s) => { s.dataset.pintada = '1'; pintarMarca(s.closest('[data-marca]')); }))
+    .observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('change', (e) => {
     const c = e.target.tagName === 'SELECT' && e.target.closest('[data-marca]');
     if (!c) return;
+    pintarMarca(c);
     verOtra(c);
     if (e.target.value === '__otra') c.querySelector('input').focus();
   });

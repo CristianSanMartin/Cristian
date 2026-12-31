@@ -1154,13 +1154,16 @@ test("caja: + TUU dentro de la venta (Enter, pegar varios, quitar) y cerrar la c
     await m.locator('[data-tk-monto]').last().locator("[data-tk-quitar]").click();
     await m.locator("[data-tk-add-bazar]").click();
     const baz = m.locator('[data-tk-monto]').last();
-    assert.deepEqual(await baz.locator('[name="tkTipo"] option').allTextContents(), ["Agua", "Bebida", "Energética", "Snack"]);
+    assert.deepEqual(await baz.locator('[name="tkTipo"] option').allTextContents(), ["Agua · $1.000", "Bebida · $1.200", "Energética · $1.600", "Chocolate · $500", "Chicle · $300", "Dulces · $500", "Brownie · $1.000"]);
+    assert.deepEqual(await baz.locator('[name="tkTipo"] optgroup').evaluateAll((g) => g.map((x) => x.label)), ["Bebidas", "Snacks"]);
     assert.equal(await baz.locator('[name="tkTipo"]').inputValue(), "Bebida");
     assert.equal(await baz.locator('[name="tkMonto"]').inputValue(), "1200");
     await baz.locator('[name="tkTipo"]').selectOption("Agua");
     assert.equal(await baz.locator('[name="tkMonto"]').inputValue(), "1000");
     await baz.locator('[name="tkTipo"]').selectOption("Energética");
     assert.equal(await baz.locator('[name="tkMonto"]').inputValue(), "1600");
+    await baz.locator('[name="tkTipo"]').selectOption("Chicle");
+    assert.equal(await baz.locator('[name="tkMonto"]').inputValue(), "300");
     await baz.locator("[data-tk-quitar]").click();
     // Una venta en efectivo en el mismo ticket: el pago en efectivo se lleva lo que no cubre TUU.
     await m.locator("[data-tk-add-monto]").click();
@@ -1989,6 +1992,28 @@ test("marca: se elige o se escribe al pedir; los productos antiguos quedan como 
     await toast(page, new RegExp(`Marca guardada en ${total - 1} productos`));
     assert.match(await aviso.textContent(), /1 producto no tiene marca/);
     assert.equal(await page.evaluate(() => GS.state.data.productos.find((p) => p.nombre === "Mini Tin").marca), "TopDeck");
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("marcas con color: MyL verde, Pokémon amarillo, las demás azul (etiquetas y lista)", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    const r = await page.evaluate(() => {
+      const pill = (m) => { const d = document.createElement("div"); d.innerHTML = GS.marcaPill(m); return d.firstChild.className; };
+      return [pill("MyL"), pill("Pokémon"), pill("TopDeck")];
+    });
+    assert.deepEqual(r.map((c) => c.match(/marca-(\w+)/)[1]), ["myl", "pokemon", "otra"]);
+    const color = await page.evaluate(async () => {
+      const d = document.createElement("div"); d.innerHTML = GS.campoMarca(""); document.body.appendChild(d);
+      await new Promise((res) => setTimeout(res, 20));
+      GS.ponerMarca(d, "MyL");
+      return d.querySelector("select").dataset.color;
+    });
+    assert.equal(color, "myl");
     assert.deepEqual(errores, []);
   } finally {
     await browser.close();
