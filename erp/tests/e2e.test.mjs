@@ -1154,7 +1154,7 @@ test("caja: + TUU dentro de la venta (Enter, pegar varios, quitar) y cerrar la c
     await m.locator('[data-tk-monto]').last().locator("[data-tk-quitar]").click();
     await m.locator("[data-tk-add-bazar]").click();
     const baz = m.locator('[data-tk-monto]').last();
-    assert.deepEqual(await baz.locator('[name="tkTipo"] option').allTextContents(), ["Agua · $1.000", "Bebida · $1.200", "Energética · $1.600", "Chocolate · $500", "Chicle · $300", "Dulces · $500", "Brownie · $1.000"]);
+    assert.deepEqual(await baz.locator('[name="tkTipo"] option').allTextContents(), ["Agua · $1.000", "Bebida · $1.200", "Energética · $1.600", "Chocolate · $500", "Chicle · $300", "Dulces · $500", "Brownie · $1.000", "Papas · $1.000"]);
     assert.deepEqual(await baz.locator('[name="tkTipo"] optgroup').evaluateAll((g) => g.map((x) => x.label)), ["Bebidas", "Snacks"]);
     assert.equal(await baz.locator('[name="tkTipo"]').inputValue(), "Bebida");
     assert.equal(await baz.locator('[name="tkMonto"]').inputValue(), "1200");
