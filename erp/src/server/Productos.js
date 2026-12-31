@@ -177,7 +177,9 @@ const Productos = {
   /** La marca va adelante, salvo Pokémon (lo habitual) o si el nombre ya la dice. */
   nombreCompleto(prod) {
     const n = (s) => Util.normalizar(s).replace(/\s+/g, '');
-    const marca = prod.marca && prod.marca !== 'Pokémon' && n((prod.edicion || '') + (prod.nombre || '')).indexOf(n(prod.marca)) === -1 ? prod.marca : '';
+    // "Mitos y Leyendas" escrito en el nombre ya dice la marca MyL.
+    const texto = n((prod.edicion || '') + (prod.nombre || '')).replace(/mitosyleyendas/g, 'myl');
+    const marca = prod.marca && prod.marca !== 'Pokémon' && texto.indexOf(n(prod.marca)) === -1 ? prod.marca : '';
     return [marca, prod.edicion, prod.nombre].filter(Boolean).join(' – ') + (prod.idioma ? ' · ' + prod.idioma : '');
   },
 

@@ -2222,3 +2222,12 @@ test("marca: se guarda bien escrita, distingue productos iguales de otra marca y
   assert.equal(prod(c).marca, "MyL");
   assert.match(errorDe(s.call("fijarMarcas", { marcas: [{ productoId: c, marca: "" }] })), /Falta la marca/);
 });
+
+test("marca MyL: si el nombre ya dice Mitos y Leyendas, no se repite adelante", () => {
+  const s = createServer();
+  const a = s.ok("guardarProducto", { nombre: "Kit de mazos Mitos y Leyendas Espada Sagrada", marca: "MyL", tipo: "Otro" }).result;
+  const b = s.ok("guardarProducto", { nombre: "Mazo Hijos de Daana", marca: "MyL", tipo: "Otro" }).result;
+  const nombre = (id) => s.run(`Productos.nombreCompleto(Db.get('Productos','${id}'))`);
+  assert.doesNotMatch(nombre(a.id), /^MyL/);
+  assert.match(nombre(b.id), /^MyL – /);
+});
