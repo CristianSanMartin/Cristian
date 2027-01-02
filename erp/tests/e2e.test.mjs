@@ -2022,67 +2022,20 @@ test("marcas con color: MyL verde, Pokémon amarillo, las demás azul (etiquetas
   }
 });
 
-test("clasificar egresos: propuestas por categoría, guarda solo lo visible y el resumen se abre por subcategoría", { skip }, async () => {
+test("egresos sin subcategoría: aviso en Finanzas y resumen mensual abierto por subcategoría", { skip }, async () => {
   const browser = await chromium.launch();
   try {
     const { page, errores } = await abrir(browser);
     const crear = (x) => page.evaluate((m) => GS.mutate("guardarMovimiento", Object.assign({ fecha: GS.state.data.hoy, tipo: "egreso", cuenta: "banco" }, m), "ok"), x);
-    await crear({ categoria: "gav", subcategoria: "Evento | Shibui | Stand", monto: 10000 });
     await crear({ categoria: "gav", subcategoria: "Arreglos Tienda", monto: 500000 });
-    await crear({ categoria: "gopm", subcategoria: "Vicicooler", monto: 309980 });
+    await crear({ categoria: "torneo", clase: "Ferias y eventos", subcategoria: "Evento | Shibui | Stand", monto: 10000 });
     await page.click('[data-nav="finanzas"]');
     const aviso = page.locator(".aviso-egresos");
-    const antes = Number((await aviso.textContent()).match(/(\d+) egreso/)[1]);
-    const egresos = await page.evaluate(() => GS.resumenDinero().saldo);
-    await aviso.locator("button").click();
-    const m = modal(page);
-    await m.locator("[data-eg-cat]").selectOption("gav");
-    assert.equal(await m.locator('[data-eg][data-cat="gopm"]:visible').count(), 0);
-    const fila = (t) => m.locator("[data-eg]", { hasText: t });
-    assert.equal(await fila("Shibui").locator("select").inputValue(), "torneo|Ferias y eventos");
-    assert.equal(await fila("Arreglos").locator("select").inputValue(), "");
-    await m.locator("[data-eg-q]").fill("shibui");
-    await m.locator("[data-eg-q]").press("Enter");
-    assert.equal(await m.locator('[type="submit"]').textContent(), "Guardar 1 a la vista");
-    await m.locator('[type="submit"]').click();
-    await toast(page, /1 egreso clasificado/);
-    await cerrado(page);
-    assert.equal(Number((await aviso.textContent()).match(/(\d+) egreso/)[1]), antes - 1);
-    const mov = (t) => page.evaluate((q) => GS.state.data.movimientos.find((x) => x.subcategoria === q), t);
-    assert.deepEqual([(await mov("Evento | Shibui | Stand")).categoria, (await mov("Vicicooler")).categoria, (await mov("Vicicooler")).clase], ["torneo", "gopm", ""]);
-    assert.equal(await page.evaluate(() => GS.resumenDinero().saldo), egresos);
+    assert.match(await aviso.textContent(), /egreso.*subcategoría.*lápiz/);
+    assert.equal(await aviso.locator("button").count(), 0, "el clasificador ya no está");
     await page.click('[data-action="tab"][data-id="finanzas.resumen"]');
     await page.click('[data-action="verClases"][data-id="torneo"]');
     assert.match(await page.locator("tr.fin-clase", { hasText: "Ferias y eventos" }).first().textContent(), /10\.000/);
-    assert.deepEqual(errores, []);
-  } finally {
-    await browser.close();
-  }
-});
-
-test("finanzas: dividir un egreso en arriendo, garantía y notaría", { skip }, async () => {
-  const browser = await chromium.launch();
-  try {
-    const { page, errores } = await abrir(browser);
-    const id = await page.evaluate(async () => {
-      const r = await GS.api("guardarMovimiento", { fecha: "2025-06-09", tipo: "egreso", categoria: "gav", clase: "Arriendo", subcategoria: "Arriendo prueba", monto: 1715000, cuenta: "caja" });
-      GS.setData(r.data); GS.filters("finanzas", { tab: "movimientos", anio: "", q: "" }).tab = "movimientos"; GS.go("finanzas");
-      return r.result.id;
-    });
-    await page.click('[data-action="dividirMovimiento"][data-id="' + id + '"]');
-    const m = modal(page);
-    const filas = m.locator("[data-dv-fila]");
-    await filas.nth(1).locator('[name="dvMonto"]').fill("850000");
-    await filas.nth(1).locator('[name="dvCat"]').selectOption("garantia|Garantía de arriendo");
-    await m.locator("[data-dv-add]").click();
-    await filas.nth(2).locator('[name="dvMonto"]').fill("15000");
-    await filas.nth(2).locator('[name="dvCat"]').selectOption("gopm|Notaría");
-    assert.equal(await filas.nth(0).locator('[name="dvMonto"]').inputValue(), "850000", "la primera parte se ajusta sola");
-    assert.match(await m.locator("[data-dv-cuadre]").textContent(), /cuadra/);
-    await m.locator('button[type="submit"]').click();
-    await toast(page, /dividido/);
-    const partes = await page.evaluate((id) => GS.state.data.movimientos.filter((x) => x.id === id || (x.notas || "").includes("Dividido de " + id)).map((x) => [x.monto, x.categoria]), id);
-    assert.deepEqual(partes.sort((a, b) => a[1].localeCompare(b[1])), [[850000, "garantia"], [850000, "gav"], [15000, "gopm"]]);
     assert.deepEqual(errores, []);
   } finally {
     await browser.close();

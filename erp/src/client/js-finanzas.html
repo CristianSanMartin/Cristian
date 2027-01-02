@@ -739,7 +739,6 @@
             ? '<button class="btn small ghost" data-action="finVer" data-id="' + esc(m.id) + '" title="Ver el detalle aquí mismo">' + (abiertosMov.has(m.id) ? '▾ ' : '▸ ') + esc(m.venta || m.compra) + '</button>'
               + (admin && m.pago ? GS.iconBtn('reenlazarPagoCompra', m.pago, 'edit', 'Cambiar la factura de este pago') : '')
             : (op && !m.anulado ? GS.iconBtn('editarMovimiento', m.id, 'edit', 'Editar') : '') +
-              (op && !m.anulado && m.tipo === 'egreso' && !m.referencia && !m.iva && data().catalogos.clasesEgreso[m.categoria] ? '<button class="btn small ghost" data-action="dividirMovimiento" data-id="' + esc(m.id) + '" title="Separar en varios egresos (ej. arriendo + garantía + notaría)">Dividir</button>' : '') +
               (admin && !m.anulado && m.tipo === 'ingreso' ? '<button class="btn small ghost" data-action="movimientoACobroVenta" data-id="' + esc(m.id) + '" title="Este ingreso fue el abono de una venta con deuda: registrarlo en esa OC">→ OC</button>' : '') +
               (op && !m.anulado && m.categoria === 'sii' ? '<button class="btn small ghost" data-action="comprobanteMovimiento" data-id="' + esc(m.id) + '" title="' + (m.comprobante ? 'Ver el comprobante del pago' : 'Subir el comprobante del pago (PDF)') + '">' + (m.comprobante ? 'Ver PDF' : 'Subir PDF') + '</button>' : '') +
               (admin && !m.anulado && m.tipo === 'egreso' && m.categoria !== 'sii' ? '<button class="btn small ghost" data-action="movimientoAPagoFactura" data-id="' + esc(m.id) + '" title="Este egreso fue el pago de una factura de compra: registrarlo en esa factura">→ Factura</button>' : '') +
@@ -984,139 +983,11 @@
   const clasificables = () => movsVivos().filter((m) => m.tipo === 'egreso' && !data().catalogos.egresosSinClase.includes(m.categoria));
   const sinClase = () => clasificables().filter((m) => !m.clase);
 
-  /**
-   * Propuesta de [categoría, subcategoría] por lo que dicen el detalle y las notas; null = dudoso (lo decide la persona).
-   * La primera regla que calza gana. Los casos que dependen de para qué se usó (sobres de liga, arreglos, 3D) quedan en blanco.
-   */
-  GS.sugerirEgreso = (m) => {
-    const t = GS.norm([m.subcategoria, m.notas].filter(Boolean).join(' '));
-    const c = m.categoria;
-    const es = (re) => re.test(t);
-    if (es(/sobres de liga/)) return ['torneo', 'Premios'];
-    if (es(/(accesorios|articulos) (3|#)d/)) return ['gav', 'Mantención e insumos'];   // cajas para las challas
-    if (es(/arreglos|garantia/)) return null;   // mezclan conceptos: se dividen antes de clasificar
-    if (c === 'compra') {
-      // Drawn: booster box abiertas para vender sus cartas. Challas: cartas sueltas de bajo valor.
-      if (es(/^singles|stock \| (singles|drawn|challas)/)) return ['compra', 'Singles'];
-      if (es(/bebida/)) return ['compra', 'Bebidas'];
-      if (es(/snack/)) return ['compra', 'Snacks'];
-      if (es(/^bazar/)) return ['compra', 'Bazar sin detalle'];
-      if (es(/booster|etb|elite trainer|gengar/)) return ['compra', 'Producto sellado'];
-      if (es(/dragon shield|topdeck|protector|sleeve/)) return ['compra', 'Accesorios'];
-    }
-    if (c === 'sii') return ['sii', es(/renta/) ? 'Renta anual' : 'F29 (IVA y PPM)'];
-    if (c === 'gasto_financiero') return ['gasto_financiero', es(/interes/) ? 'Intereses' : es(/gastos iniciales/) ? 'Gastos del crédito' : 'Comisiones bancarias'];
-    if (c === 'retiro') return ['retiro', 'Devolución de aportes'];
-    if (c === 'otro_egreso' && es(/^jaime/)) return ['retiro', 'Otros pagos a socios'];   // salida de la sociedad, por sobre sus aportes
-    if (c === 'comision' || es(/^comision/)) return ['torneo', 'Comisiones por venta'];
-    if (es(/\bjuez\b/)) return ['torneo', 'Juez'];
-    if (es(/^premio/)) return ['torneo', 'Premios'];
-    if (es(/ajuste de transaccion/)) return ['torneo', 'Diferencias TUU'];
-    if (es(/evento|feria|trainers|brickea/)) return ['torneo', 'Ferias y eventos'];
-    if (es(/embalaje|envio|chilexpress|starken/)) return ['torneo', 'Embalaje y envíos'];
-    if (es(/corredora/) && c === 'gopm') return ['gopm', 'Corretaje del local'];
-    if (es(/arriendo/)) return ['gav', 'Arriendo'];
-    if (es(/sueldo/)) return ['gav', 'Sueldos'];
-    if (es(/estante|mesa|silla|\bpisos\b|moviliario|mobiliario|vitrina|repisa/)) return ['activo', 'Muebles'];
-    if (es(/refri|cooler$|impresora|maquina (pos|tuu)/)) return ['activo', 'Equipos'];
-    if (es(/aseo/)) return ['gav', 'Aseo'];
-    if (es(/marketing|pendon|diseno grafico|logos/)) return ['gav', 'Marketing'];
-    if (es(/patente/)) return c === 'gopm' ? ['gopm', 'Patente inicial'] : ['gav', 'Patente y multas'];
-    if (es(/multa/)) return ['gav', 'Patente y multas'];
-    if (es(/notaria/)) return c === 'gopm' ? ['gopm', 'Notaría'] : ['gav', 'Legal y contable'];
-    if (es(/cbrs|dominio|e-cert/) && c === 'gopm') return ['gopm', 'Constitución y trámites'];
-    if (es(/abogado|contador|certificado digital/)) return ['gav', 'Legal y contable'];
-    if (es(/shopify|dominio|hosting/)) return ['gav', 'Software y web'];
-    if (es(/uber|moviliza|bencina/)) return ['gav', 'Transporte'];
-    if (es(/basurero|propina/)) return ['gav', 'Aportes y propinas'];
-    if (es(/cena|celebracion/)) return ['gav', 'Equipo y celebraciones'];
-    if (es(/sodimac/) || (c === 'gav' && es(/ferreteria|temu|ruleta|cajas? organizadora/))) return ['gav', 'Mantención e insumos'];
-    if (es(/parafina/)) return ['gav', 'Mantención e insumos'];
-    return null;
-  };
-
   GS.avisoEgresos = () => {
     const n = GS.puede('operador') ? sinClase().length : 0;
-    return !n ? '' : '<div class="notice warn aviso-egresos"><span><strong>Pendiente:</strong> ' + n + (n === 1 ? ' egreso no tiene' : ' egresos no tienen') + ' subcategoría.</span>' +
-      '<button type="button" class="btn small" data-action="clasificarEgresos">Clasificar egresos</button></div>';
+    return !n ? '' : '<div class="notice warn aviso-egresos"><span><strong>Pendiente:</strong> ' + n + (n === 1 ? ' egreso no tiene' : ' egresos no tienen') + ' subcategoría: edítalos en Finanzas → Movimientos (lápiz) y elige su subcategoría.</span></div>';
   };
 
-  /** Clasificador rápido, categoría por categoría: se guarda solo lo que está a la vista y tiene subcategoría elegida. */
-  GS.actions.clasificarEgresos = (catInicial) => {
-    const cat = data().catalogos;
-    const nombre = (c) => cat.categoriasMovimiento.egreso[c] || c;
-    const movs = sinClase().sort((a, b) => (GS.norm(a.subcategoria) + a.fecha).localeCompare(GS.norm(b.subcategoria) + b.fecha));
-    if (!movs.length) return;
-    const orden = Object.keys(cat.categoriasMovimiento.egreso).filter((c) => movs.some((m) => m.categoria === c));
-    const inicial = orden.includes(catInicial) ? catInicial : orden[0];
-    const opciones = (sel, vacio) => '<option value="">' + vacio + '</option>' + Object.keys(cat.clasesEgreso).map((c) => '<optgroup label="' + esc(nombre(c)) + '">' +
-      cat.clasesEgreso[c].map((k) => { const v = c + '|' + k; return '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('') + '</optgroup>').join('');
-    GS.formModal({
-      title: 'Clasificar egresos',
-      size: 'wide',
-      submitLabel: 'Guardar',
-      fields: () => '<p class="hint" style="margin-top:0;">Las "sugeridas" son una propuesta: revísalas antes de guardar. Se guarda solo lo que se ve en la lista; lo que dejes en "Por elegir" sigue pendiente. El monto, la fecha y el detalle no cambian.</p>' +
-        '<div class="marcas-barra"><select data-eg-cat aria-label="Categoría actual">' + GS.options([{ value: '', label: 'Todas (' + movs.length + ')' }]
-          .concat(orden.map((c) => ({ value: c, label: nombre(c) + ' (' + movs.filter((m) => m.categoria === c).length + ')' }))), inicial) + '</select>' +
-        '<input type="search" data-eg-q placeholder="Buscar detalle, nota o fecha…" aria-label="Buscar egreso">' +
-        '<label class="check"><input type="checkbox" data-eg-dudosos> Solo sin elegir</label></div>' +
-        '<div class="marcas-barra"><select data-eg-todos aria-label="Subcategoría para los visibles">' + opciones('', 'Subcategoría para los visibles…') + '</select>' +
-        '<button type="button" class="btn small secondary" data-eg-aplicar>Aplicar a los visibles</button><span class="muted" data-eg-n></span></div>' +
-        '<div class="table-wrap marcas-tabla egresos-tabla"><table class="data-table" style="min-width:0"><thead><tr><th>Egreso</th><th class="right">Monto</th><th>Nueva categoría</th></tr></thead><tbody>' +
-        movs.map((m) => {
-          const s = GS.sugerirEgreso(m);
-          return '<tr data-eg="' + esc(m.id) + '" data-cat="' + esc(m.categoria) + '" data-texto="' + esc(GS.norm([m.subcategoria, m.notas, m.id, m.referencia, fmt.date(m.fecha)].join(' '))) + '">' +
-            '<td><span class="cell-strong">' + esc(m.subcategoria || m.notas || 'Sin detalle') + '</span><div class="cell-dim">' + fmt.date(m.fecha) + ' · ' + esc(m.id) + ' · hoy en ' + esc(m.categoriaLabel) + '</div>' +
-            (m.subcategoria && m.notas ? '<div class="cell-dim">' + esc(m.notas) + '</div>' : '') + '</td>' +
-            '<td class="cell-num right nowrap">' + fmt.money(m.monto) + '</td>' +
-            '<td><select class="select-egreso" aria-label="Nueva categoría de ' + esc(m.id) + '">' + opciones(s ? s.join('|') : '', 'Por elegir…') + '</select><div class="cell-dim" data-eg-sug></div></td></tr>';
-        }).join('') + '</tbody></table></div>',
-      onMount: (form) => {
-        const filas = Array.from(form.querySelectorAll('[data-eg]'));
-        const sel = (tr) => tr.querySelector('select');
-        const q = form.querySelector('[data-eg-q]');
-        const dudosos = form.querySelector('[data-eg-dudosos]');
-        const pintar = (tr, sugerida) => {
-          const v = sel(tr).value;
-          sel(tr).classList.toggle('vacio', !v);
-          tr.querySelector('[data-eg-sug]').textContent = v ? nombre(v.split('|')[0]) + (sugerida ? ' · sugerida' : '') : 'dudoso: elígela tú';
-        };
-        const contar = () => {
-          const ver = filas.filter((tr) => !tr.hidden);
-          const n = ver.filter((tr) => sel(tr).value).length;
-          form.querySelector('[data-eg-n]').textContent = n + ' de ' + ver.length + ' a la vista con subcategoría';
-          form.querySelector('[type="submit"]').textContent = 'Guardar ' + n + ' a la vista';
-        };
-        const filtrar = () => {
-          const t = GS.norm(q.value.trim());
-          const c = form.querySelector('[data-eg-cat]').value;
-          filas.forEach((tr) => { tr.hidden = (!!c && tr.dataset.cat !== c) || (!!t && !tr.dataset.texto.includes(t)) || (dudosos.checked && !!sel(tr).value); });
-          contar();
-        };
-        filas.forEach((tr) => { pintar(tr, true); sel(tr).addEventListener('change', () => { pintar(tr); contar(); }); });
-        q.addEventListener('input', filtrar);
-        // Enter en el buscador no guarda.
-        q.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
-        dudosos.addEventListener('change', filtrar);
-        form.querySelector('[data-eg-cat]').addEventListener('change', filtrar);
-        form.querySelector('[data-eg-aplicar]').addEventListener('click', () => {
-          const v = form.querySelector('[data-eg-todos]').value;
-          if (!v) return GS.toast('Elige primero la subcategoría.', true);
-          filas.filter((tr) => !tr.hidden).forEach((tr) => { sel(tr).value = v; pintar(tr); });
-          contar();
-        });
-        filtrar();
-      },
-      onSubmit: (v, form) => {
-        const movimientos = Array.from(form.querySelectorAll('[data-eg]')).filter((tr) => !tr.hidden && tr.querySelector('select').value).map((tr) => {
-          const [categoria, clase] = tr.querySelector('select').value.split('|');
-          return { id: tr.dataset.eg, categoria: categoria, clase: clase };
-        });
-        if (!movimientos.length) throw new Error('Elige la subcategoría de al menos un egreso a la vista.');
-        return GS.mutate('clasificarEgresos', { movimientos: movimientos }, (r) => r.cantidad + (r.cantidad === 1 ? ' egreso clasificado' : ' egresos clasificados'));
-      },
-    });
-  };
 
   /* ---------- formulario ---------- */
 
@@ -1181,58 +1052,6 @@
   }
   GS.formMovimiento = formMovimiento;
   GS.actions.nuevoMovimiento = () => formMovimiento(null);
-  // Dividir un egreso en varias partes, cada una con su categoría y subcategoría; deben sumar el monto original.
-  GS.actions.dividirMovimiento = (id) => {
-    const m = data().movimientos.find((x) => x.id === id);
-    if (!m) return;
-    const cat = data().catalogos;
-    const nombre = (c) => cat.categoriasMovimiento.egreso[c] || c;
-    const opciones = (sel) => '<option value="">Elige…</option>' + Object.keys(cat.clasesEgreso).map((c) => '<optgroup label="' + esc(nombre(c)) + '">' +
-      cat.clasesEgreso[c].map((k) => { const v = c + '|' + k; return '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('') + '</optgroup>').join('');
-    const fila = (x) => '<tr data-dv-fila><td><input class="price-input" type="number" min="1" step="1" name="dvMonto" value="' + esc(x.monto || '') + '" aria-label="Monto"></td>' +
-      '<td><select name="dvCat" aria-label="Categoría y subcategoría">' + opciones(x.sel || '') + '</select></td>' +
-      '<td><input name="dvDetalle" maxlength="120" value="' + esc(x.detalle || '') + '" aria-label="Detalle"></td>' +
-      '<td><button type="button" class="btn small ghost" data-dv-quitar title="Quitar">✕</button></td></tr>';
-    const actual = m.categoria + '|' + (m.clase || '');
-    GS.formModal({
-      title: 'Dividir ' + m.id,
-      size: 'wide',
-      submitLabel: 'Dividir',
-      fields: () => '<p class="hint" style="margin-top:0;">' + fmt.date(m.fecha) + ' · ' + esc(m.subcategoria || '') + ' · <strong>' + fmt.money(m.monto) + '</strong>' + (m.notas ? '<br><span class="cell-dim">' + esc(m.notas) + '</span>' : '') + '</p>' +
-        '<div class="table-wrap"><table class="data-table" style="min-width:0"><thead><tr><th>Monto</th><th>Categoría · subcategoría</th><th>Detalle</th><th></th></tr></thead><tbody data-dv-cuerpo>' +
-        fila({ monto: m.monto, sel: actual, detalle: m.subcategoria }) + fila({ detalle: m.subcategoria }) + '</tbody></table></div>' +
-        '<div class="btn-row" style="margin-top:8px;"><button type="button" class="btn small secondary" data-dv-add>' + GS.icon('plus', 2.4) + 'Otra parte</button></div>' +
-        '<p class="hint" data-dv-cuadre></p>' +
-        '<p class="hint">La primera parte se queda con este movimiento; las demás se crean con la misma fecha y cuenta, y anotan de dónde salieron. El saldo no cambia.</p>',
-      onMount: (form) => {
-        const cuerpo = form.querySelector('[data-dv-cuerpo]');
-        const upd = () => {
-          const filas = Array.from(cuerpo.querySelectorAll('[data-dv-fila]'));
-          const otras = filas.slice(1).reduce((s, f) => s + (Number(f.querySelector('[name="dvMonto"]').value) || 0), 0);
-          filas[0].querySelector('[name="dvMonto"]').value = Math.max(0, m.monto - otras) || '';
-          const suma = filas.reduce((s, f) => s + (Number(f.querySelector('[name="dvMonto"]').value) || 0), 0);
-          form.querySelector('[data-dv-cuadre]').innerHTML = 'Suma ' + fmt.money(suma) + ' de ' + fmt.money(m.monto) +
-            (suma === m.monto ? ' · <span class="text-success">cuadra</span>' : ' · <span class="text-danger">' + (suma < m.monto ? 'faltan ' + fmt.money(m.monto - suma) : 'sobran ' + fmt.money(suma - m.monto)) + '</span>');
-        };
-        // La primera parte se ajusta sola con lo que queda.
-        cuerpo.addEventListener('input', upd);
-        form.addEventListener('click', (e) => {
-          if (e.target.closest('[data-dv-add]')) { cuerpo.insertAdjacentHTML('beforeend', fila({ detalle: m.subcategoria })); upd(); }
-          const q = e.target.closest('[data-dv-quitar]');
-          if (q && cuerpo.children.length > 2 && q.closest('[data-dv-fila]') !== cuerpo.firstElementChild) { q.closest('[data-dv-fila]').remove(); upd(); }
-        });
-        upd();
-      },
-      onSubmit: (v, form) => {
-        const partes = Array.from(form.querySelectorAll('[data-dv-fila]')).map((f, i) => {
-          const sel = f.querySelector('[name="dvCat"]').value;
-          if (!sel) throw new Error('Elige la categoría de la parte ' + (i + 1) + '.');
-          return { monto: f.querySelector('[name="dvMonto"]').value, categoria: sel.split('|')[0], clase: sel.split('|')[1], subcategoria: f.querySelector('[name="dvDetalle"]').value };
-        });
-        return GS.mutate('dividirMovimiento', { id: id, partes: partes }, (r) => m.id + ' dividido: ' + [r.id].concat(r.nuevos).join(', '));
-      },
-    });
-  };
   GS.actions.editarMovimiento = (id) => formMovimiento(data().movimientos.find((m) => m.id === id));
   GS.actions.anularMovimiento = (id) => {
     const m = data().movimientos.find((x) => x.id === id);
