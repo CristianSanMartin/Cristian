@@ -2255,3 +2255,28 @@ test("unir clientes duplicados: todo pasa al que queda y el duplicado se elimina
   assert.ok(d.cajas[0].tickets.every(x => x.cliente === "Cristopher Alegría"), "los tickets quedan con el nombre correcto");
   assert.match(errorDe(s.call("unirClientes", { id: a.id, otroId: a.id })), /dos clientes distintos/);
 });
+
+test("clasificar egresos: cambia categoría y subcategoría en bloque, sin tocar monto ni detalle, todo o nada", () => {
+  const s = createServer();
+  const mov = (x) => s.ok("guardarMovimiento", Object.assign({ fecha: "2026-12-06", tipo: "egreso", cuenta: "caja" }, x)).result.id;
+  const ver = (id) => s.ok("bootstrap").data.movimientos.find((m) => m.id === id);
+  const a = mov({ categoria: "gav", subcategoria: "Premio | Torneo", monto: 1500, notas: "Helado" });
+  const b = mov({ categoria: "gopm", subcategoria: "Mesas", monto: 3980 });
+  const pr = s.ok("guardarMovimiento", { fecha: "2026-12-01", tipo: "ingreso", categoria: "prestamo", subcategoria: "Tía", monto: 5000, cuenta: "banco" }).result.id;
+  const pago = mov({ categoria: "pago_prestamo", subcategoria: "Tía", monto: 1000 });
+  // Todo o nada
+  assert.match(errorDe(s.call("clasificarEgresos", { movimientos: [{ id: a, categoria: "torneo", clase: "Premios" }, { id: b, categoria: "activo", clase: "Sueldos" }] })), /subcategoría de/);
+  assert.equal(ver(a).categoria, "gav");
+  assert.match(errorDe(s.call("clasificarEgresos", { movimientos: [{ id: pr, categoria: "gav", clase: "Aseo" }] })), /no se clasifica/);
+  assert.match(errorDe(s.call("clasificarEgresos", { movimientos: [{ id: pago, categoria: "gav", clase: "Aseo" }] })), /no se clasifica/);
+  assert.match(errorDe(s.call("clasificarEgresos", { movimientos: [] })), /No hay egresos/);
+  const r = s.ok("clasificarEgresos", { movimientos: [{ id: a, categoria: "torneo", clase: "Premios" }, { id: b, categoria: "activo", clase: "Muebles" }] }).result;
+  assert.equal(r.cantidad, 2);
+  const x = ver(a);
+  assert.deepEqual([x.categoria, x.clase, x.categoriaLabel, x.subcategoria, x.monto, x.fecha, x.cuenta, x.notas], ["torneo", "Premios", "Operación y venta", "Premio | Torneo", 1500, "2026-12-06", "caja", "Helado"]);
+  // Editar sin mandar la subcategoría la conserva; al cambiar de categoría se limpia
+  s.ok("guardarMovimiento", { id: a, fecha: x.fecha, tipo: "egreso", categoria: "torneo", subcategoria: x.subcategoria, monto: 1600, cuenta: "caja" });
+  assert.equal(ver(a).clase, "Premios");
+  s.ok("guardarMovimiento", { id: a, fecha: x.fecha, tipo: "egreso", categoria: "gav", subcategoria: x.subcategoria, monto: 1600, cuenta: "caja" });
+  assert.equal(ver(a).clase, "");
+});

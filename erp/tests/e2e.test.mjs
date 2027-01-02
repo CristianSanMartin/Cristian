@@ -2021,3 +2021,41 @@ test("marcas con color: MyL verde, Pokémon amarillo, las demás azul (etiquetas
     await browser.close();
   }
 });
+
+test("clasificar egresos: propuestas por categoría, guarda solo lo visible y el resumen se abre por subcategoría", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    const crear = (x) => page.evaluate((m) => GS.mutate("guardarMovimiento", Object.assign({ fecha: GS.state.data.hoy, tipo: "egreso", cuenta: "banco" }, m), "ok"), x);
+    await crear({ categoria: "gav", subcategoria: "Evento | Shibui | Stand", monto: 10000 });
+    await crear({ categoria: "gav", subcategoria: "Arreglos Tienda", monto: 500000 });
+    await crear({ categoria: "gopm", subcategoria: "Vicicooler", monto: 309980 });
+    await page.click('[data-nav="finanzas"]');
+    const aviso = page.locator(".aviso-egresos");
+    const antes = Number((await aviso.textContent()).match(/(\d+) egreso/)[1]);
+    const egresos = await page.evaluate(() => GS.resumenDinero().saldo);
+    await aviso.locator("button").click();
+    const m = modal(page);
+    await m.locator("[data-eg-cat]").selectOption("gav");
+    assert.equal(await m.locator('[data-eg][data-cat="gopm"]:visible').count(), 0);
+    const fila = (t) => m.locator("[data-eg]", { hasText: t });
+    assert.equal(await fila("Shibui").locator("select").inputValue(), "torneo|Ferias y eventos");
+    assert.equal(await fila("Arreglos").locator("select").inputValue(), "");
+    await m.locator("[data-eg-q]").fill("shibui");
+    await m.locator("[data-eg-q]").press("Enter");
+    assert.equal(await m.locator('[type="submit"]').textContent(), "Guardar 1 a la vista");
+    await m.locator('[type="submit"]').click();
+    await toast(page, /1 egreso clasificado/);
+    await cerrado(page);
+    assert.equal(Number((await aviso.textContent()).match(/(\d+) egreso/)[1]), antes - 1);
+    const mov = (t) => page.evaluate((q) => GS.state.data.movimientos.find((x) => x.subcategoria === q), t);
+    assert.deepEqual([(await mov("Evento | Shibui | Stand")).categoria, (await mov("Vicicooler")).categoria, (await mov("Vicicooler")).clase], ["torneo", "gopm", ""]);
+    assert.equal(await page.evaluate(() => GS.resumenDinero().saldo), egresos);
+    await page.click('[data-action="tab"][data-id="finanzas.resumen"]');
+    await page.click('[data-action="verClases"][data-id="torneo"]');
+    assert.match(await page.locator("tr.fin-clase", { hasText: "Ferias y eventos" }).first().textContent(), /10\.000/);
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});

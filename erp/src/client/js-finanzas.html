@@ -47,7 +47,14 @@
       const i = mes(m.fecha);
       if (i < 0) return;
       const k = m.tipo + '|' + m.categoria;
-      (porMov[k] = porMov[k] || fila(cats[m.tipo][m.categoria] || m.categoria)).valores[i] += m.monto;
+      const f = porMov[k] = porMov[k] || fila(cats[m.tipo][m.categoria] || m.categoria);
+      f.valores[i] += m.monto;
+      if (m.tipo === 'egreso' && data().catalogos.clasesEgreso[m.categoria]) {
+        f.clave = m.categoria;
+        f.clases = f.clases || {};
+        const c = m.clase || 'Sin subcategoría';
+        (f.clases[c] = f.clases[c] || fila(c, 'sub fin-clase')).valores[i] += m.monto;
+      }
     });
     const ingresos = Object.keys(cats.ingreso).map((c) => porMov['ingreso|' + c]).filter(Boolean);
 
@@ -94,7 +101,7 @@
     const singlesV = fila('Ventas de singles');
     singlesV.valores = (porCat.Singles || fila('')).valores.slice();
     const singlesC = fila('Compras de singles');
-    movsVivos().filter((m) => m.categoria === 'compra' && /single/i.test(m.subcategoria)).forEach((m) => { const i = mes(m.fecha); if (i >= 0) singlesC.valores[i] += m.monto; });
+    movsVivos().filter((m) => m.categoria === 'compra' && (m.clase ? m.clase === 'Singles' : /single/i.test(m.subcategoria))).forEach((m) => { const i = mes(m.fecha); if (i >= 0) singlesC.valores[i] += m.monto; });
     const singlesR = fila('Resultado singles', 'subtotal');
     singlesR.valores = singlesV.valores.map((x, i) => x - singlesC.valores[i]);
 
@@ -104,16 +111,21 @@
     return { ventas, totalVentas, ingresos, egresos, totalEgresos, flujo, acumulado, singles: [singlesV, singlesC, singlesR], iva: ivaF };
   }
 
+  // Categorías de egreso desplegadas en el resumen (muestran el total de cada subcategoría).
+  const abiertasCat = new Set();
+  GS.actions.verClases = (cat) => { if (abiertasCat.has(cat)) abiertasCat.delete(cat); else abiertasCat.add(cat); GS.render(); };
+
   function tablaResumen(r) {
     const total = (f) => f.valores.reduce((t, x) => t + x, 0);
-    const fila = (f, signo) => '<tr class="' + f.clase + '"><td class="cell-strong nowrap">' + esc(f.label) + '</td>' +
+    const fila = (f, signo) => '<tr class="' + f.clase + '"><td class="cell-strong nowrap">' + (f.clases
+        ? '<button type="button" class="fin-abrir" data-action="verClases" data-id="' + esc(f.clave) + '" aria-expanded="' + abiertasCat.has(f.clave) + '">' + (abiertasCat.has(f.clave) ? '▾ ' : '▸ ') + esc(f.label) + '</button>' : esc(f.label)) + '</td>' +
       f.valores.map((x) => '<td class="cell-num right' + (signo && x < 0 ? ' text-danger' : '') + '">' + (x ? fmt.money(x) : '—') + '</td>').join('') +
       '<td class="cell-num right"><strong' + (signo && total(f) < 0 ? ' class="text-danger"' : '') + '>' + fmt.money(f.clase === 'sub' && f.label.indexOf('acumulado') !== -1 ? f.valores[11] : total(f)) + '</strong></td></tr>';
     const grupo = (t) => '<tr class="fin-grupo"><td colspan="14">' + t + '</td></tr>';
     return '<div class="table-wrap"><table class="data-table resumen-mensual fin-resumen"><thead><tr><th></th>' + MESES.map((m) => '<th class="right">' + m + '</th>').join('') + '<th class="right">Total</th></tr></thead><tbody>' +
       grupo('Ventas') + r.ventas.map((f) => fila(f)).join('') + fila(r.totalVentas) +
       (r.ingresos.length ? grupo('Otros ingresos') + r.ingresos.map((f) => fila(f)).join('') : '') +
-      grupo('Egresos') + r.egresos.map((f) => fila(f)).join('') + fila(r.totalEgresos) +
+      grupo('Egresos') + r.egresos.map((f) => fila(f) + (f.clases && abiertasCat.has(f.clave) ? Object.keys(f.clases).sort((a, b) => total(f.clases[b]) - total(f.clases[a])).map((c) => fila(f.clases[c])).join('') : '')).join('') + fila(r.totalEgresos) +
       grupo('Resultado de caja') + fila(r.flujo, true) + fila(r.acumulado, true) +
       grupo('Singles (por lote)') + r.singles.map((f, i) => fila(f, i === 2)).join('') +
       grupo('Impuestos') + fila(r.iva, true) +
@@ -129,7 +141,7 @@
   const colsMov = [
     { id: 'fecha', label: 'Fecha', clase: 'nowrap', valor: (m) => m.fecha, texto: (m) => fmt.date(m.fecha), celda: (m) => fmt.date(m.fecha) },
     { id: 'tipo', label: 'Tipo', valor: (m) => tipoLabel[m.tipo], celda: (m) => '<span class="badge ' + (m.tipo === 'ingreso' ? 'st-ok' : 'st-pedido') + '">' + tipoLabel[m.tipo] + '</span>' },
-    { id: 'categoria', label: 'Categoría', valor: (m) => m.categoriaLabel, celda: (m) => '<span class="cell-strong">' + esc(m.categoriaLabel) + '</span>' +
+    { id: 'categoria', label: 'Categoría', valor: (m) => m.categoriaLabel, celda: (m) => '<span class="cell-strong">' + esc(m.categoriaLabel) + '</span>' + (m.clase ? '<div class="cell-dim">' + esc(m.clase) + '</div>' : '') +
       (m.estadoLabel ? '<div><span class="badge ' + (m.porAbonar && !(m.enCuotas && /recibidas/.test(m.estadoLabel)) ? 'st-parcial' : 'st-ok') + '" title="' + (m.enCuotas ? 'Venta en cuotas TUU: esta fila es informativa (no suma al saldo); la plata entra con cada cuota.' : m.porAbonar ? 'Venta con TUU: aún no llega el abono (no suma al saldo). Se confirma al subir el informe de TUU.' : 'Confirmado con el informe de TUU') + '">' + esc(m.estadoLabel) + '</span></div>' : '') },
     { id: 'detalle', label: 'Detalle', valor: (m) => m.subcategoria || '', celda: (m) => esc(m.subcategoria || '—') + (m.notas ? '<div class="cell-dim">' + esc(m.notas) + '</div>' : '') },
     { id: 'cuenta', label: 'Cuenta', valor: (m) => m.cuentaLabel || 'Sin cuenta', celda: (m) => esc(m.cuentaLabel || '—') },
@@ -200,7 +212,7 @@
     const f = GS.filters('finanzas', DEF);
     const q = GS.norm((f.q || '').trim());
     // Todos los movimientos, de todos los años (el año elegido solo cambia el resumen), los más recientes primero.
-    return movsVivos().concat(movsVentas()).filter((m) => !q || GS.norm(m.categoriaLabel + ' ' + m.subcategoria + ' ' + m.notas + ' ' + m.referencia + ' ' + m.id + ' ' + m.fecha).includes(q))
+    return movsVivos().concat(movsVentas()).filter((m) => !q || GS.norm(m.categoriaLabel + ' ' + (m.clase || '') + ' ' + m.subcategoria + ' ' + m.notas + ' ' + m.referencia + ' ' + m.id + ' ' + m.fecha).includes(q))
       .sort((a, b) => (b.fecha + b.id).localeCompare(a.fecha + a.id));
   };
   // Resumen del dinero para el Dashboard: todo lo registrado en Finanzas (con ventas y pagos de facturas)
@@ -498,12 +510,12 @@
     const filas = rows.map((m) => {
       const signo = m.anulado || m.porAbonar ? 0 : m.tipo === 'ingreso' ? m.monto : -m.monto;
       saldo += signo;
-      return [m.fecha, m.id, m.tipo === 'ingreso' ? 'Ingreso' : 'Egreso', m.categoriaLabel, m.subcategoria || '', m.cuentaLabel || '', m.referencia || '',
+      return [m.fecha, m.id, m.tipo === 'ingreso' ? 'Ingreso' : 'Egreso', m.categoriaLabel, m.clase || '', m.subcategoria || '', m.cuentaLabel || '', m.referencia || '',
         m.venta ? 'Venta' : m.compra ? 'Pago de factura' : 'Movimiento', m.bruto || '', m.comision || '', m.iva || '',
         m.tipo === 'ingreso' && !m.anulado && !m.porAbonar ? m.monto : '', m.tipo === 'egreso' && !m.anulado ? m.monto : '', saldo, m.anulado ? 'Anulado' : m.enCuotas ? m.estadoLabel + ' (informativa)' : m.porAbonar ? 'Por abonar (TUU)' : m.estadoLabel || 'Vigente', m.notas || ''];
     });
     GS.downloadCsv('movimientos-' + data().hoy + '.csv',
-      ['Fecha', 'ID', 'Tipo', 'Categoría', 'Detalle', 'Cuenta', 'Referencia', 'Origen', 'Venta bruta', 'Comisión', 'IVA (factura)', 'Ingreso', 'Egreso', 'Saldo acumulado', 'Estado', 'Notas'], filas);
+      ['Fecha', 'ID', 'Tipo', 'Categoría', 'Subcategoría', 'Detalle', 'Cuenta', 'Referencia', 'Origen', 'Venta bruta', 'Comisión', 'IVA (factura)', 'Ingreso', 'Egreso', 'Saldo acumulado', 'Estado', 'Notas'], filas);
     GS.toast(filas.length + ' movimientos descargados');
   };
   GS.actions.finVer = (id) => {
@@ -684,6 +696,7 @@
         '<div class="btn-row"><div class="select-input"><select data-filter="finanzas.anio" aria-label="Año">' + GS.options(anios(), f.anio) + '</select></div>' +
         (GS.puede('operador') ? '<button class="btn" data-action="nuevoMovimiento">' + GS.icon('plus', 2.4) + 'Nuevo movimiento</button>' : '') + '</div></div>' +
         '<div class="tabs">' + tab('movimientos', 'Movimientos') + tab('cobrar', 'Cuentas por cobrar' + (GS.cuentasPorCobrar().length ? ' <span class="pill soon">' + fmt.money(GS.cuentasPorCobrar().reduce((t, x) => t + x.total, 0)) + '</span>' : '')) + tab('creditos', 'Créditos' + (creditosVigentes().length ? ' <span class="pill soon">' + fmt.money(creditosVigentes().reduce((t, x) => t + x.porPagar, 0)) + '</span>' : '')) + tab('saldoFavor', 'Saldo a favor' + (GS.saldosFavor().some((x) => x.saldo > 0) ? ' <span class="pill soon">' + fmt.money(GS.saldosFavor().reduce((t, x) => t + Math.max(0, x.saldo), 0)) + '</span>' : '')) + tab('pagarClientes', 'Por pagar a clientes' + (GS.comprasClientes().some((x) => x.saldo > 0) ? ' <span class="pill soon">' + fmt.money(GS.comprasClientes().reduce((t, x) => t + Math.max(0, x.saldo), 0)) + '</span>' : '')) + tab('prestamos', 'Préstamos por pagar' + (prestamosPorPagar() ? ' <span class="pill soon">' + fmt.money(prestamosPorPagar()) + '</span>' : '')) + tab('resumen', 'Resumen mensual') + '</div>' +
+        GS.avisoEgresos() +
         '<div id="fin-cuerpo"></div>';
       this.update();
     },
@@ -746,7 +759,7 @@
       // compensación a un socio es lo pagado por sobre sus aportes: no rebaja los aportes, se informa aparte.
       const sumaCat = (cats) => movsVivos().filter((m) => cats.indexOf(m.categoria) !== -1).reduce((t, m) => t + m.monto, 0);
       const aportes = sumaCat(['aporte']);
-      const salidas = sumaCat(['retiro']);
+      const salidas = movsVivos().filter(devuelveAporte).reduce((t, m) => t + m.monto, 0);
       cuerpo.innerHTML = '<div class="kpi-grid">' +
         kpi('Ventas ' + anio, fmt.money(total(r.totalVentas)), 'productos y ventas por monto') +
         kpi('Egresos ' + anio, fmt.money(total(r.totalEgresos)), 'compras, gastos, SII y comisiones') +
@@ -759,10 +772,12 @@
   /* ---------- capital por socio ---------- */
 
   /** Aportes − retiros de capital por socio (el detalle del movimiento es el nombre del socio). */
+  /** Solo la devolución de aportes rebaja el capital; utilidades y otros pagos a socios no. */
+  const devuelveAporte = (m) => m.categoria === 'retiro' && (!m.clase || m.clase === 'Devolución de aportes');
   const claveSocio = (t) => GS.norm(String(t || '').replace(/^(aporte|retiro)( de capital)?\s*/i, '')).trim();
   function socios() {
     const res = {};
-    movsVivos().filter((m) => m.categoria === 'aporte' || m.categoria === 'retiro').forEach((m) => {
+    movsVivos().filter((m) => m.categoria === 'aporte' || devuelveAporte(m)).forEach((m) => {
       const k = claveSocio(m.subcategoria) || '(sin nombre)';
       const s = res[k] = res[k] || { nombre: String(m.subcategoria || '(sin nombre)').replace(/^(aporte|retiro)( de capital)?\s*/i, '') || '(sin nombre)', aportes: 0, retiros: 0 };
       if (m.categoria === 'aporte') s.aportes += m.monto; else s.retiros += m.monto;
@@ -775,7 +790,7 @@
     return '<h3 class="sub-titulo" style="margin-top:22px;">Capital por socio</h3><div class="table-wrap"><table class="data-table" style="min-width:0"><thead><tr><th>Socio</th><th class="right">Aportes</th><th class="right">Retiros de capital</th><th class="right">Saldo</th></tr></thead><tbody>' +
       lista.map((s) => '<tr><td class="cell-strong">' + esc(s.nombre) + '</td><td class="cell-num right">' + fmt.money(s.aportes) + '</td><td class="cell-num right">' + (s.retiros ? '−' + fmt.money(s.retiros) : '—') + '</td>' +
         '<td class="cell-num right"><strong class="' + (s.saldo ? '' : 'muted') + '">' + fmt.money(s.saldo) + '</strong></td></tr>').join('') +
-      '</tbody></table></div><p class="table-note">Aportes ("Patrimonio · aporte de capital") menos retiros ("Patrimonio · retiro de capital"), agrupados por el nombre del socio en el detalle. Un socio que salió debería quedar en $0.</p>';
+      '</tbody></table></div><p class="table-note">Aportes ("Patrimonio · aporte de capital") menos devoluciones ("Socios · Devolución de aportes"), agrupados por el nombre del socio en el detalle. Un socio que salió debería quedar en $0.</p>';
   }
 
   /* ---------- préstamos sin interés (familiares, socios) ---------- */
@@ -963,6 +978,145 @@
     });
   };
 
+  /* ---------- clasificar egresos ---------- */
+
+  const clasificables = () => movsVivos().filter((m) => m.tipo === 'egreso' && !data().catalogos.egresosSinClase.includes(m.categoria));
+  const sinClase = () => clasificables().filter((m) => !m.clase);
+
+  /**
+   * Propuesta de [categoría, subcategoría] por lo que dicen el detalle y las notas; null = dudoso (lo decide la persona).
+   * La primera regla que calza gana. Los casos que dependen de para qué se usó (sobres de liga, arreglos, 3D) quedan en blanco.
+   */
+  GS.sugerirEgreso = (m) => {
+    const t = GS.norm([m.subcategoria, m.notas].filter(Boolean).join(' '));
+    const c = m.categoria;
+    const es = (re) => re.test(t);
+    if (es(/sobres de liga/)) return ['torneo', 'Premios'];
+    if (es(/(accesorios|articulos) (3|#)d/)) return ['gav', 'Mantención e insumos'];   // cajas para las challas
+    if (es(/arreglos|garantia/)) return null;   // mezclan conceptos: se dividen antes de clasificar
+    if (c === 'compra') {
+      // Drawn: booster box abiertas para vender sus cartas. Challas: cartas sueltas de bajo valor.
+      if (es(/^singles|stock \| (singles|drawn|challas)/)) return ['compra', 'Singles'];
+      if (es(/bebida/)) return ['compra', 'Bebidas'];
+      if (es(/snack/)) return ['compra', 'Snacks'];
+      if (es(/^bazar/)) return ['compra', 'Bazar sin detalle'];
+      if (es(/booster|etb|elite trainer|gengar/)) return ['compra', 'Producto sellado'];
+      if (es(/dragon shield|topdeck|protector|sleeve/)) return ['compra', 'Accesorios'];
+    }
+    if (c === 'sii') return ['sii', es(/renta/) ? 'Renta anual' : 'F29 (IVA y PPM)'];
+    if (c === 'gasto_financiero') return ['gasto_financiero', es(/interes/) ? 'Intereses' : es(/gastos iniciales/) ? 'Gastos del crédito' : 'Comisiones bancarias'];
+    if (c === 'retiro') return ['retiro', 'Devolución de aportes'];
+    if (c === 'otro_egreso' && es(/^jaime/)) return ['retiro', 'Otros pagos a socios'];   // salida de la sociedad, por sobre sus aportes
+    if (c === 'comision' || es(/^comision/)) return ['torneo', 'Comisiones por venta'];
+    if (es(/\bjuez\b/)) return ['torneo', 'Juez'];
+    if (es(/^premio/)) return ['torneo', 'Premios'];
+    if (es(/ajuste de transaccion/)) return ['torneo', 'Diferencias TUU'];
+    if (es(/evento|feria|trainers|brickea/)) return ['torneo', 'Ferias y eventos'];
+    if (es(/embalaje|envio|chilexpress|starken/)) return ['torneo', 'Embalaje y envíos'];
+    if (es(/corredora/) && c === 'gopm') return ['gopm', 'Corretaje del local'];
+    if (es(/arriendo/)) return ['gav', 'Arriendo'];
+    if (es(/sueldo/)) return ['gav', 'Sueldos'];
+    if (es(/estante|mesa|silla|\bpisos\b|moviliario|mobiliario|vitrina|repisa/)) return ['activo', 'Muebles'];
+    if (es(/refri|cooler$|impresora|maquina (pos|tuu)/)) return ['activo', 'Equipos'];
+    if (es(/aseo/)) return ['gav', 'Aseo'];
+    if (es(/marketing|pendon|diseno grafico|logos/)) return ['gav', 'Marketing'];
+    if (es(/patente/)) return c === 'gopm' ? ['gopm', 'Patente inicial'] : ['gav', 'Patente y multas'];
+    if (es(/multa/)) return ['gav', 'Patente y multas'];
+    if (es(/notaria/)) return c === 'gopm' ? ['gopm', 'Notaría'] : ['gav', 'Legal y contable'];
+    if (es(/cbrs|dominio|e-cert/) && c === 'gopm') return ['gopm', 'Constitución y trámites'];
+    if (es(/abogado|contador|certificado digital/)) return ['gav', 'Legal y contable'];
+    if (es(/shopify|dominio|hosting/)) return ['gav', 'Software y web'];
+    if (es(/uber|moviliza|bencina/)) return ['gav', 'Transporte'];
+    if (es(/basurero|propina/)) return ['gav', 'Aportes y propinas'];
+    if (es(/cena|celebracion/)) return ['gav', 'Equipo y celebraciones'];
+    if (es(/sodimac/) || (c === 'gav' && es(/ferreteria|temu|ruleta|cajas? organizadora/))) return ['gav', 'Mantención e insumos'];
+    if (es(/parafina/)) return ['gav', 'Mantención e insumos'];
+    return null;
+  };
+
+  GS.avisoEgresos = () => {
+    const n = GS.puede('operador') ? sinClase().length : 0;
+    return !n ? '' : '<div class="notice warn aviso-egresos"><span><strong>Pendiente:</strong> ' + n + (n === 1 ? ' egreso no tiene' : ' egresos no tienen') + ' subcategoría.</span>' +
+      '<button type="button" class="btn small" data-action="clasificarEgresos">Clasificar egresos</button></div>';
+  };
+
+  /** Clasificador rápido, categoría por categoría: se guarda solo lo que está a la vista y tiene subcategoría elegida. */
+  GS.actions.clasificarEgresos = (catInicial) => {
+    const cat = data().catalogos;
+    const nombre = (c) => cat.categoriasMovimiento.egreso[c] || c;
+    const movs = sinClase().sort((a, b) => (GS.norm(a.subcategoria) + a.fecha).localeCompare(GS.norm(b.subcategoria) + b.fecha));
+    if (!movs.length) return;
+    const orden = Object.keys(cat.categoriasMovimiento.egreso).filter((c) => movs.some((m) => m.categoria === c));
+    const inicial = orden.includes(catInicial) ? catInicial : orden[0];
+    const opciones = (sel, vacio) => '<option value="">' + vacio + '</option>' + Object.keys(cat.clasesEgreso).map((c) => '<optgroup label="' + esc(nombre(c)) + '">' +
+      cat.clasesEgreso[c].map((k) => { const v = c + '|' + k; return '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('') + '</optgroup>').join('');
+    GS.formModal({
+      title: 'Clasificar egresos',
+      size: 'wide',
+      submitLabel: 'Guardar',
+      fields: () => '<p class="hint" style="margin-top:0;">Las "sugeridas" son una propuesta: revísalas antes de guardar. Se guarda solo lo que se ve en la lista; lo que dejes en "Por elegir" sigue pendiente. El monto, la fecha y el detalle no cambian.</p>' +
+        '<div class="marcas-barra"><select data-eg-cat aria-label="Categoría actual">' + GS.options([{ value: '', label: 'Todas (' + movs.length + ')' }]
+          .concat(orden.map((c) => ({ value: c, label: nombre(c) + ' (' + movs.filter((m) => m.categoria === c).length + ')' }))), inicial) + '</select>' +
+        '<input type="search" data-eg-q placeholder="Buscar detalle, nota o fecha…" aria-label="Buscar egreso">' +
+        '<label class="check"><input type="checkbox" data-eg-dudosos> Solo sin elegir</label></div>' +
+        '<div class="marcas-barra"><select data-eg-todos aria-label="Subcategoría para los visibles">' + opciones('', 'Subcategoría para los visibles…') + '</select>' +
+        '<button type="button" class="btn small secondary" data-eg-aplicar>Aplicar a los visibles</button><span class="muted" data-eg-n></span></div>' +
+        '<div class="table-wrap marcas-tabla egresos-tabla"><table class="data-table" style="min-width:0"><thead><tr><th>Egreso</th><th class="right">Monto</th><th>Nueva categoría</th></tr></thead><tbody>' +
+        movs.map((m) => {
+          const s = GS.sugerirEgreso(m);
+          return '<tr data-eg="' + esc(m.id) + '" data-cat="' + esc(m.categoria) + '" data-texto="' + esc(GS.norm([m.subcategoria, m.notas, m.id, m.referencia, fmt.date(m.fecha)].join(' '))) + '">' +
+            '<td><span class="cell-strong">' + esc(m.subcategoria || m.notas || 'Sin detalle') + '</span><div class="cell-dim">' + fmt.date(m.fecha) + ' · ' + esc(m.id) + ' · hoy en ' + esc(m.categoriaLabel) + '</div>' +
+            (m.subcategoria && m.notas ? '<div class="cell-dim">' + esc(m.notas) + '</div>' : '') + '</td>' +
+            '<td class="cell-num right nowrap">' + fmt.money(m.monto) + '</td>' +
+            '<td><select class="select-egreso" aria-label="Nueva categoría de ' + esc(m.id) + '">' + opciones(s ? s.join('|') : '', 'Por elegir…') + '</select><div class="cell-dim" data-eg-sug></div></td></tr>';
+        }).join('') + '</tbody></table></div>',
+      onMount: (form) => {
+        const filas = Array.from(form.querySelectorAll('[data-eg]'));
+        const sel = (tr) => tr.querySelector('select');
+        const q = form.querySelector('[data-eg-q]');
+        const dudosos = form.querySelector('[data-eg-dudosos]');
+        const pintar = (tr, sugerida) => {
+          const v = sel(tr).value;
+          sel(tr).classList.toggle('vacio', !v);
+          tr.querySelector('[data-eg-sug]').textContent = v ? nombre(v.split('|')[0]) + (sugerida ? ' · sugerida' : '') : 'dudoso: elígela tú';
+        };
+        const contar = () => {
+          const ver = filas.filter((tr) => !tr.hidden);
+          const n = ver.filter((tr) => sel(tr).value).length;
+          form.querySelector('[data-eg-n]').textContent = n + ' de ' + ver.length + ' a la vista con subcategoría';
+          form.querySelector('[type="submit"]').textContent = 'Guardar ' + n + ' a la vista';
+        };
+        const filtrar = () => {
+          const t = GS.norm(q.value.trim());
+          const c = form.querySelector('[data-eg-cat]').value;
+          filas.forEach((tr) => { tr.hidden = (!!c && tr.dataset.cat !== c) || (!!t && !tr.dataset.texto.includes(t)) || (dudosos.checked && !!sel(tr).value); });
+          contar();
+        };
+        filas.forEach((tr) => { pintar(tr, true); sel(tr).addEventListener('change', () => { pintar(tr); contar(); }); });
+        q.addEventListener('input', filtrar);
+        // Enter en el buscador no guarda.
+        q.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+        dudosos.addEventListener('change', filtrar);
+        form.querySelector('[data-eg-cat]').addEventListener('change', filtrar);
+        form.querySelector('[data-eg-aplicar]').addEventListener('click', () => {
+          const v = form.querySelector('[data-eg-todos]').value;
+          if (!v) return GS.toast('Elige primero la subcategoría.', true);
+          filas.filter((tr) => !tr.hidden).forEach((tr) => { sel(tr).value = v; pintar(tr); });
+          contar();
+        });
+        filtrar();
+      },
+      onSubmit: (v, form) => {
+        const movimientos = Array.from(form.querySelectorAll('[data-eg]')).filter((tr) => !tr.hidden && tr.querySelector('select').value).map((tr) => {
+          const [categoria, clase] = tr.querySelector('select').value.split('|');
+          return { id: tr.dataset.eg, categoria: categoria, clase: clase };
+        });
+        if (!movimientos.length) throw new Error('Elige la subcategoría de al menos un egreso a la vista.');
+        return GS.mutate('clasificarEgresos', { movimientos: movimientos }, (r) => r.cantidad + (r.cantidad === 1 ? ' egreso clasificado' : ' egresos clasificados'));
+      },
+    });
+  };
+
   /* ---------- formulario ---------- */
 
   /** pre (opcional, desde Compras → Nueva compra): { titulo, categoria, subcategoria, ayuda }. */
@@ -970,7 +1124,7 @@
     const c = data().catalogos;
     const x = m || { fecha: data().hoy, tipo: (pre && pre.tipo) || 'egreso', categoria: (pre && pre.categoria) || 'gav', subcategoria: (pre && pre.subcategoria) || '', monto: (pre && pre.monto) || '', cuenta: '', referencia: '', notas: '', iva: 0 };
     // El crédito bancario y el pago de su capital se registran desde Finanzas → Créditos (quedan ligados a sus cuotas).
-    const opcionesCat = (tipo, sel) => GS.options(Object.keys(c.categoriasMovimiento[tipo]).filter((k) => (k !== 'credito' && k !== 'pago_credito' && k !== 'canje_saldo') || k === sel).map((k) => ({ value: k, label: c.categoriasMovimiento[tipo][k] })), sel);
+    const opcionesCat = (tipo, sel) => GS.options(Object.keys(c.categoriasMovimiento[tipo]).filter((k) => (k !== 'credito' && k !== 'pago_credito' && k !== 'canje_saldo' && k !== 'comision') || k === sel).map((k) => ({ value: k, label: c.categoriasMovimiento[tipo][k] })), sel);
     const tasa = data().app.iva;
     GS.formModal({
       title: m ? 'Editar movimiento ' + m.id : (pre && pre.titulo) || 'Nuevo movimiento',
@@ -979,6 +1133,7 @@
         '<div class="form-field"><label>Fecha *</label><input type="date" name="fecha" value="' + esc(x.fecha) + '"></div>' +
         '<div class="form-field"><label>Tipo *</label><select name="tipo">' + GS.options([{ value: 'egreso', label: 'Egreso' }, { value: 'ingreso', label: 'Ingreso' }], x.tipo) + '</select></div>' +
         '<div class="form-field"><label>Categoría *</label><select name="categoria">' + opcionesCat(x.tipo, x.categoria) + '</select></div>' +
+        '<div class="form-field" data-mv-clase><label>Subcategoría</label><select name="clase"></select></div>' +
         '<div class="form-field"><label>Monto *</label><input type="number" name="monto" min="1" step="1" value="' + esc(x.monto) + '" placeholder="Ej: 25000"></div>' +
         '<div class="form-field"><label data-mv-detalle>Detalle</label><input name="subcategoria" value="' + esc(x.subcategoria) + '" placeholder="Ej: Sueldo Alex, Singles lote 12, socio Jaime" list="mv-prestamistas"></div>' +
         '<datalist id="mv-prestamistas">' + GS.prestamos().map((p) => '<option value="' + esc(p.nombre) + '">').join('') + '</datalist>' +
@@ -987,7 +1142,7 @@
         '<div class="form-field" data-mv-fac><label class="check" style="margin-top:22px;"><input type="checkbox" name="conFactura"' + (x.iva ? ' checked' : '') + '> Con factura (registrar el IVA como crédito fiscal)</label></div>' +
         '<div class="form-field" data-mv-iva' + (x.iva ? '' : ' hidden') + '><label>IVA incluido en el monto</label><input type="number" name="iva" min="0" step="1" value="' + esc(x.iva || '') + '"></div>' +
         '<div class="form-field full"><label>Notas</label><textarea name="notas" rows="2">' + esc(x.notas) + '</textarea></div></div>' +
-        '<p class="hint">' + ((pre && pre.ayuda) || 'Las ventas y las facturas de compra se registran en sus módulos; aquí va todo lo demás. Compra de singles: categoría "Compra por monto" con detalle "Singles …".') +
+        '<p class="hint">' + ((pre && pre.ayuda) || 'Las ventas y las facturas de compra se registran en sus módulos; aquí va todo lo demás. Compra de singles: categoría "Mercadería" con detalle "Singles …".') +
         ' Si el gasto viene con factura, marca "Con factura": el IVA se calcula solo (' + Math.round(tasa * 100) + '% incluido en el monto) y se descuenta del IVA estimado.</p>',
       onMount: (form) => {
         let ivaTocado = !!x.iva;
@@ -1003,8 +1158,14 @@
           form.querySelector('[data-mv-iva]').hidden = !con;
           if (con && !ivaTocado) form.elements.iva.value = Math.round((Number(form.elements.monto.value) || 0) * tasa / (1 + tasa)) || '';
         };
-        form.elements.tipo.addEventListener('change', () => { form.elements.categoria.innerHTML = opcionesCat(form.elements.tipo.value, ''); upd(); });
-        form.elements.categoria.addEventListener('change', upd);
+        const clases = (sel) => {
+          const lista = (form.elements.tipo.value === 'egreso' && c.clasesEgreso[form.elements.categoria.value]) || [];
+          form.elements.clase.innerHTML = GS.options([{ value: '', label: 'Por elegir…' }].concat(lista.map((k) => ({ value: k, label: k }))), sel || '');
+          form.querySelector('[data-mv-clase]').hidden = !lista.length;
+        };
+        clases(x.clase);
+        form.elements.tipo.addEventListener('change', () => { form.elements.categoria.innerHTML = opcionesCat(form.elements.tipo.value, ''); clases(); upd(); });
+        form.elements.categoria.addEventListener('change', () => { clases(); upd(); });
         form.elements.conFactura.addEventListener('change', upd);
         form.elements.monto.addEventListener('input', upd);
         form.elements.iva.addEventListener('input', () => { ivaTocado = true; });

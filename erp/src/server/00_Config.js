@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.66.1',
+  version: '2.67.0',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -136,6 +136,8 @@ const SCHEMA = {
       iva: 'n',
       // Comprobante en PDF guardado en Drive ("drive:<id>"), por ejemplo el del pago al SII.
       comprobante: 's',
+      // Subcategoría de la lista cerrada CLASES_EGRESO ('' = por clasificar). "subcategoria" sigue siendo el detalle libre.
+      clase: 's',
     }, AUDIT_COLS),
   },
   /** Toma de inventario: foto de lo que debería haber, conteo unidad por unidad y cierre con ajustes. */
@@ -313,7 +315,8 @@ const EGRESOS_CAJA = {
   compra_singles: { label: 'Compra de singles', categoria: 'compra', prefijo: 'Singles · ' },
   gav: { label: 'Gasto (GAV)', categoria: 'gav', prefijo: '' },
   gopm: { label: 'Gasto puesta en marcha (GOPM)', categoria: 'gopm', prefijo: '' },
-  otro_egreso: { label: 'Otro egreso', categoria: 'otro_egreso', prefijo: '' },
+  operacion: { label: 'Operación y venta (premios, ferias, envíos)', categoria: 'torneo', prefijo: '' },
+  otro_egreso: { label: 'Por clasificar', categoria: 'otro_egreso', prefijo: '' },
   juez_torneo: { label: 'Pago juez de torneo', categoria: 'torneo', prefijo: 'Juez · ' },
 };
 /** Formatos de torneo sugeridos (el valor de inscripción por defecto sale del último torneo de ese formato). */
@@ -356,11 +359,29 @@ const PREFIJOS_VENTA = { 'Singles': 'SGL', 'Torneo': 'TOR', 'Sobres sueltos': 'S
 const CATEGORIAS_MOVIMIENTO = {
   ingreso: { aporte: 'Patrimonio · aporte de capital', prestamo: 'Préstamo recibido', credito: 'Crédito bancario recibido', devolucion_sii: 'Devolución SII', otro_ingreso: 'Otro ingreso' },
   egreso: {
-    compra: 'Compra por monto', gav: 'GAV', gopm: 'GOPM (puesta en marcha)', sii: 'Impuestos', comision: 'Comisión', torneo: 'Torneos (juez y gastos)', retiro: 'Patrimonio · retiro de capital', pago_prestamo: 'Préstamos · capital', pago_credito: 'Pago de crédito (capital)', gasto_financiero: 'Gastos financieros (intereses, comisiones)', otro_egreso: 'Otro egreso',
+    compra: 'Mercadería (compra por monto)', torneo: 'Operación y venta', gav: 'GAV', gopm: 'GOPM (puesta en marcha)', activo: 'Equipamiento', garantia: 'Garantías', sii: 'Impuestos', comision: 'Comisión', retiro: 'Socios · retiros y devoluciones', pago_prestamo: 'Préstamos · capital', pago_credito: 'Pago de crédito (capital)', gasto_financiero: 'Gastos financieros', otro_egreso: 'Por clasificar',
     // Devolver en dinero el saldo a favor de un cliente: sale plata, pero no es gasto (la compra ya se contó al cargarlo).
     canje_saldo: 'Canje de saldo a favor',
   },
 };
+/**
+ * Subcategorías de los egresos (lista cerrada, por categoría). Las categorías que no están aquí no se clasifican:
+ * los préstamos llevan el nombre de la persona y el crédito se maneja desde Créditos. "comision" ya no se ofrece:
+ * sus movimientos pasan a Operación y venta. "otro_egreso" (Por clasificar) debe quedar en cero al cierre.
+ */
+const CLASES_EGRESO = {
+  compra: ['Singles', 'Producto sellado', 'Accesorios', 'Bebidas', 'Snacks', 'Bazar sin detalle'],
+  torneo: ['Juez', 'Premios', 'Ferias y eventos', 'Comisiones por venta', 'Embalaje y envíos', 'Diferencias TUU'],
+  gav: ['Arriendo', 'Sueldos', 'Servicios básicos', 'Aseo', 'Marketing', 'Software y web', 'Legal y contable', 'Patente y multas', 'Mantención e insumos', 'Transporte', 'Equipo y celebraciones', 'Aportes y propinas'],
+  gopm: ['Constitución y trámites', 'Notaría', 'Patente inicial', 'Corretaje del local'],
+  activo: ['Muebles', 'Equipos', 'Habilitación del local'],
+  garantia: ['Garantía de arriendo', 'Otras garantías'],
+  gasto_financiero: ['Intereses', 'Gastos del crédito', 'Comisiones bancarias'],
+  retiro: ['Devolución de aportes', 'Retiro de utilidades', 'Otros pagos a socios'],
+  sii: ['F29 (IVA y PPM)', 'Renta anual'],
+};
+/** Egresos que no pasan por el clasificador. */
+const EGRESOS_SIN_CLASE = ['pago_prestamo', 'pago_credito', 'canje_saldo'];
 // saldo: crédito en tienda del cliente (no es dinero: no suma ni resta al saldo disponible).
 // cartas: el cliente paga con cartas (se le compran singles por ese valor): tampoco es dinero.
 const CUENTAS = { caja: 'Caja (efectivo)', banco: 'Banco', tuu: 'TUU', saldo: 'Saldo a favor (crédito tienda)', cartas: 'Pago con cartas (sin dinero)' };

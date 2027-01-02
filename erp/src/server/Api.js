@@ -112,6 +112,7 @@ function rutas_() {
     editarVenta: { rol: 'admin', write: true, fn: Ventas.editar },
     reclasificarVenta: { rol: 'admin', write: true, fn: Ventas.reclasificar },
     guardarMovimiento: { rol: 'operador', write: true, fn: Finanzas.guardar },
+    clasificarEgresos: { rol: 'operador', write: true, fn: Finanzas.clasificar },
     abonarPrestamo: { rol: 'operador', write: true, fn: Finanzas.abonarPrestamo },
     canjearSaldo: { rol: 'operador', write: true, fn: SaldosFavor.canjear },
     crearCompraCliente: { rol: 'operador', vendedor: true, write: true, fn: ComprasClientes.crear },
@@ -344,7 +345,7 @@ const Snapshot = {
       user: { email: user.email, nombre: user.nombre, rol: user.rol },
       catalogos: {
         idiomas: IDIOMAS, marcas: MARCAS, tipos: TIPOS_PRODUCTO, canales: CANALES, mediosPago: MEDIOS_PAGO, comisiones: COMISIONES_PAGO,
-        categoriasVenta: CATEGORIAS_VENTA, motivosSalida: MOTIVOS_SALIDA, mediosCaja: MEDIOS_CAJA, egresosCaja: EGRESOS_CAJA, categoriasMovimiento: CATEGORIAS_MOVIMIENTO, cuentas: CUENTAS, formatosTorneo: FORMATOS_TORNEO, categoriasTorneo: CATEGORIAS_TORNEO, tiposBazar: TIPOS_BAZAR, gruposBazar: GRUPOS_BAZAR, preciosBazar: PRECIOS_BAZAR, juegosSingles: JUEGOS_SINGLES, ligasStory: LIGAS_STORY, precioSobre: PRECIO_SOBRE_SUELTO, precioParticipacion: PRECIO_SOBRE_PARTICIPACION, juezPorJugador: JUEZ_POR_JUGADOR,
+        categoriasVenta: CATEGORIAS_VENTA, motivosSalida: MOTIVOS_SALIDA, mediosCaja: MEDIOS_CAJA, egresosCaja: EGRESOS_CAJA, categoriasMovimiento: CATEGORIAS_MOVIMIENTO, clasesEgreso: CLASES_EGRESO, egresosSinClase: EGRESOS_SIN_CLASE, cuentas: CUENTAS, formatosTorneo: FORMATOS_TORNEO, categoriasTorneo: CATEGORIAS_TORNEO, tiposBazar: TIPOS_BAZAR, gruposBazar: GRUPOS_BAZAR, preciosBazar: PRECIOS_BAZAR, juegosSingles: JUEGOS_SINGLES, ligasStory: LIGAS_STORY, precioSobre: PRECIO_SOBRE_SUELTO, precioParticipacion: PRECIO_SOBRE_PARTICIPACION, juezPorJugador: JUEZ_POR_JUGADOR,
       },
       proveedores: proveedores,
       productos: prods,

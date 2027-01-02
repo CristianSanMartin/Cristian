@@ -10,10 +10,12 @@
 const Finanzas = {
   validar(p) {
     const tipo = Util.opcion(p.tipo, 'El tipo', Object.keys(CATEGORIAS_MOVIMIENTO));
+    const clases = (tipo === 'egreso' && CLASES_EGRESO[p.categoria]) || [];
     return {
       fecha: Util.fecha(p.fecha, 'La fecha', { requerido: true }),
       tipo: tipo,
       categoria: Util.opcion(p.categoria, 'La categoría', Object.keys(CATEGORIAS_MOVIMIENTO[tipo])),
+      clase: p.clase && clases.length ? Util.opcion(p.clase, 'La subcategoría', clases) : '',
       subcategoria: Util.texto(p.subcategoria, 'El detalle', { max: 120 }),
       monto: Util.entero(p.monto, 'El monto', { requerido: true, min: 1 }),
       cuenta: p.cuenta ? Util.opcion(p.cuenta, 'La cuenta', Object.keys(CUENTAS)) : '',
@@ -93,6 +95,8 @@ const Finanzas = {
     if (p.id) {
       const actual = Finanzas.requerir(p.id);
       if (actual.anulado) throw new AppError('El movimiento ' + actual.id + ' está anulado.');
+      // Sin subcategoría en el pedido (otro módulo que edita el movimiento): se conserva mientras no cambie la categoría.
+      if (p.clase === undefined && datos.categoria === actual.categoria) datos.clase = actual.clase;
       Audit.log(user, 'editar', 'Movimiento', actual.id, Audit.diff(actual, Object.assign({}, actual, datos)));
       return Db.update('Finanzas', actual.id, Object.assign(datos, Util.sello(user)));
     }
@@ -100,6 +104,29 @@ const Finanzas = {
     Db.insert('Finanzas', mov);
     Audit.log(user, 'crear', 'Movimiento', mov.id, { tipo: mov.tipo, categoria: mov.categoria, monto: mov.monto });
     return mov;
+  },
+
+  /**
+   * Clasifica varios egresos de una vez: [{ id, categoria, clase }]. Todo o nada. Solo cambia la categoría y la
+   * subcategoría: fecha, monto, cuenta y detalle quedan igual (el saldo y el flujo no se mueven).
+   */
+  clasificar(p, user) {
+    const entrada = Array.isArray(p.movimientos) ? p.movimientos : [];
+    if (!entrada.length) throw new AppError('No hay egresos para clasificar.');
+    const cambios = {};
+    const detalle = [];
+    entrada.forEach((x) => {
+      const m = Finanzas.requerir(x.id);
+      if (m.anulado) throw new AppError('El movimiento ' + m.id + ' está anulado.');
+      if (m.tipo !== 'egreso' || EGRESOS_SIN_CLASE.indexOf(m.categoria) !== -1) throw new AppError('El movimiento ' + m.id + ' no se clasifica aquí.');
+      const categoria = Util.opcion(x.categoria, 'La categoría de ' + m.id, Object.keys(CLASES_EGRESO));
+      const clase = Util.opcion(x.clase, 'La subcategoría de ' + m.id, CLASES_EGRESO[categoria]);
+      cambios[m.id] = Object.assign({ categoria: categoria, clase: clase }, Util.sello(user));
+      detalle.push(m.id + ': ' + m.categoria + (m.clase ? '/' + m.clase : '') + ' → ' + categoria + '/' + clase);
+    });
+    Db.actualizarVarios('Finanzas', cambios);
+    Audit.log(user, 'clasificar egresos', 'Movimiento', Object.keys(cambios).join(', ').slice(0, 200), { cambios: detalle.join(', ') });
+    return { cantidad: Object.keys(cambios).length };
   },
 
   anular(p, user) {

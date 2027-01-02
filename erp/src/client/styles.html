@@ -686,6 +686,10 @@ td .campo-marca select,td .campo-marca input,.marcas-barra select,.marcas-barra 
 .marcas-barra > span{align-self:center;font-size:12.5px;}
 .marcas-tabla{max-height:50vh;overflow:auto;}
 .marcas-tabla tr[hidden]{display:none;}
+.egresos-tabla td .select-egreso{width:100%;min-width:210px;background:var(--panel-2);border:1px solid var(--panel-border);border-radius:6px;padding:7px 8px;color:var(--white);font-size:13px;font-family:var(--font-body);}
+.egresos-tabla td .select-egreso.vacio{border-color:var(--gold);}
+.fin-abrir{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left;}
+.fin-resumen tr.fin-clase td:first-child{padding-left:28px;font-weight:400;}
 .pill.marca{color:var(--gold);border-color:rgba(246,180,0,.35);}
 .pill.marca-pokemon{color:#f6b400;border-color:rgba(246,180,0,.55);background:rgba(246,180,0,.12);}
 .pill.marca-myl{color:#4fd18b;border-color:rgba(63,174,108,.55);background:rgba(63,174,108,.12);}
@@ -694,7 +698,7 @@ td .campo-marca select,td .campo-marca input,.marcas-barra select,.marcas-barra 
 [data-marca] select[data-color=myl]{color:#4fd18b;border-color:rgba(63,174,108,.6);}
 [data-marca] select[data-color=otra]{color:#6cb6ff;border-color:rgba(76,154,255,.6);}
 [data-marca] select option{color:initial;}
-.aviso-marcas{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;}
+.aviso-marcas,.aviso-egresos{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;}
 .add-grid{display:grid;grid-template-columns:minmax(0,2.4fr) repeat(6,minmax(0,1fr)) auto;gap:10px;align-items:end;}
 .add-grid .form-field > input, .add-grid .form-field > select, .add-grid .field-row select{width:100%;min-width:0;}
 .add-grid .form-field{margin-bottom:10px;}
