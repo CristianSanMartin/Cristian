@@ -543,10 +543,12 @@ test("filtro de fechas como Excel: año, mes y día en orden cronológico", { sk
     assert.deepEqual(meses, [...meses].sort(), "meses en orden cronológico");
     assert.ok(meses.length >= 2);
     // Desmarcar un mes completo deja el año a medias y filtra solo ese mes
-    const mes = menu.locator(".cm-hijos input[data-grupo]").first();
+    // Con datos de dos años los años vienen plegados: se despliega el primero.
+    if (!(await menu.locator(".cm-hijos input[data-grupo]:visible").count())) await menu.locator(".cm-grupo > label [data-tog]").first().click();
+    const mes = menu.locator(".cm-hijos input[data-grupo]:visible").first();
     const dias = await mes.locator("xpath=ancestor::div[contains(@class,'cm-grupo')][1]").locator(".cm-hijos input:not([data-grupo])").count();
     await mes.uncheck();
-    assert.equal(await menu.locator("input[data-grupo]").first().evaluate((e) => e.indeterminate), true);
+    assert.ok(await menu.locator("input[data-grupo]").evaluateAll((els) => els.some((e) => e.indeterminate)), "el año queda a medias");
     await menu.locator("[data-aplicar]").click();
     const quedan = await page.locator("#vt-tbody tr.fila-compra").count();
     assert.ok(quedan < total && quedan > 0 && dias > 0);
@@ -843,7 +845,7 @@ test("Finanzas: comprobante en PDF del pago al SII (subir, ver y reabrir)", { sk
     await page.route("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/*", (r) =>
       r.fulfill({ path: path.join(pdfjs, r.request().url().split("/").pop()), contentType: "application/javascript" }));
     await page.click('[data-nav="finanzas"]');
-    const fila = page.locator("#mov-tbody tr", { hasText: "Pago SII" }).first();
+    const fila = page.locator("#mov-tbody tr", { hasText: "Impuestos" }).first();
     assert.equal(await fila.locator('[data-action="movimientoAPagoFactura"]').count(), 0, "el pago al SII no se asocia a una factura");
     await fila.locator('[data-action="comprobanteMovimiento"]').click();
     await modal(page).locator('input[name="pdf"]').setInputFiles({ name: "f29.pdf", mimeType: "application/pdf", buffer: pdfDePrueba("Comprobante F29") });
@@ -854,7 +856,7 @@ test("Finanzas: comprobante en PDF del pago al SII (subir, ver y reabrir)", { sk
     const ver = page.locator('#mov-tbody [data-action="comprobanteMovimiento"]', { hasText: "Ver PDF" }).first();
     await ver.click();
     await modal(page).locator(".pdf-visor canvas").waitFor();
-    assert.match(await modal(page).locator("[data-pdf-nombre]").textContent(), /Comprobante MOV-\d{5} · Pago SII/);
+    assert.match(await modal(page).locator("[data-pdf-nombre]").textContent(), /Comprobante MOV-\d{5} · Impuestos/);
     assert.deepEqual(errores, []);
   } finally {
     await browser.close();

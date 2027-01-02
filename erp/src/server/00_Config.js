@@ -15,7 +15,7 @@
 
 const APP = {
   nombre: 'GS Prime ERP',
-  version: '2.66.0',
+  version: '2.66.1',
   tz: 'America/Santiago',
   iva: 0.19,
 };
@@ -356,7 +356,7 @@ const PREFIJOS_VENTA = { 'Singles': 'SGL', 'Torneo': 'TOR', 'Sobres sueltos': 'S
 const CATEGORIAS_MOVIMIENTO = {
   ingreso: { aporte: 'Patrimonio · aporte de capital', prestamo: 'Préstamo recibido', credito: 'Crédito bancario recibido', devolucion_sii: 'Devolución SII', otro_ingreso: 'Otro ingreso' },
   egreso: {
-    compra: 'Compra por monto', gav: 'GAV', gopm: 'GOPM (puesta en marcha)', sii: 'Pago SII', comision: 'Comisión', torneo: 'Torneos (juez y gastos)', retiro: 'Patrimonio · retiro de capital', pago_prestamo: 'Pago de préstamo', pago_credito: 'Pago de crédito (capital)', gasto_financiero: 'Gastos financieros (intereses, comisiones)', otro_egreso: 'Otro egreso',
+    compra: 'Compra por monto', gav: 'GAV', gopm: 'GOPM (puesta en marcha)', sii: 'Impuestos', comision: 'Comisión', torneo: 'Torneos (juez y gastos)', retiro: 'Patrimonio · retiro de capital', pago_prestamo: 'Préstamos · capital', pago_credito: 'Pago de crédito (capital)', gasto_financiero: 'Gastos financieros (intereses, comisiones)', otro_egreso: 'Otro egreso',
     // Devolver en dinero el saldo a favor de un cliente: sale plata, pero no es gasto (la compra ya se contó al cargarlo).
     canje_saldo: 'Canje de saldo a favor',
   },

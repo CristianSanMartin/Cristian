@@ -970,7 +970,7 @@
     const c = data().catalogos;
     const x = m || { fecha: data().hoy, tipo: (pre && pre.tipo) || 'egreso', categoria: (pre && pre.categoria) || 'gav', subcategoria: (pre && pre.subcategoria) || '', monto: (pre && pre.monto) || '', cuenta: '', referencia: '', notas: '', iva: 0 };
     // El crédito bancario y el pago de su capital se registran desde Finanzas → Créditos (quedan ligados a sus cuotas).
-    const opcionesCat = (tipo, sel) => GS.options(Object.keys(c.categoriasMovimiento[tipo]).filter((k) => (k !== 'credito' && k !== 'pago_credito') || k === sel).map((k) => ({ value: k, label: c.categoriasMovimiento[tipo][k] })), sel);
+    const opcionesCat = (tipo, sel) => GS.options(Object.keys(c.categoriasMovimiento[tipo]).filter((k) => (k !== 'credito' && k !== 'pago_credito' && k !== 'canje_saldo') || k === sel).map((k) => ({ value: k, label: c.categoriasMovimiento[tipo][k] })), sel);
     const tasa = data().app.iva;
     GS.formModal({
       title: m ? 'Editar movimiento ' + m.id : (pre && pre.titulo) || 'Nuevo movimiento',

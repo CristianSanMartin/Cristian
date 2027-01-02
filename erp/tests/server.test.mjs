@@ -1048,7 +1048,7 @@ test("ventas por monto y movimientos de Finanzas", () => {
   assert.equal(dev.subcategoria, "Tío Juan", "queda con el mismo nombre del préstamo");
   // Editar la devolución no cuenta la que se está editando.
   s.ok("guardarMovimiento", { id: dev.id, fecha: "2026-11-08", tipo: "egreso", categoria: "pago_prestamo", subcategoria: "Tío Juan", monto: 500000, cuenta: "banco" });
-  assert.deepEqual(s.ok("bootstrap").data.movimientos.filter(m => /prestamo/.test(m.categoria)).map(m => m.categoriaLabel).sort(), ["Pago de préstamo", "Préstamo recibido"]);
+  assert.deepEqual(s.ok("bootstrap").data.movimientos.filter(m => /prestamo/.test(m.categoria)).map(m => m.categoriaLabel).sort(), ["Préstamo recibido", "Préstamos · capital"]);
   // Varios préstamos de una persona: el abono va al elegido o se reparte desde el más antiguo.
   const p1 = s.ok("guardarMovimiento", { fecha: "2026-11-10", tipo: "ingreso", categoria: "prestamo", subcategoria: "Tía Rosa", monto: 100000, cuenta: "banco" }).result;
   const p2 = s.ok("guardarMovimiento", { fecha: "2026-11-20", tipo: "ingreso", categoria: "prestamo", subcategoria: "Tía Rosa", monto: 50000, cuenta: "banco" }).result;
@@ -1073,7 +1073,7 @@ test("comprobante en PDF de un pago al SII: subir, ver, reemplazar y quitar", ()
   assert.match(ref, /^drive:/);
   const v = s.ok("verComprobante", { id: mv.id }).data;
   assert.equal(v.base64, "JVBERi0xLjQK");
-  assert.match(v.nombre, /^Comprobante MOV-00001 · Pago SII · F29 septiembre\.pdf$/);
+  assert.match(v.nombre, /^Comprobante MOV-00001 · Impuestos · F29 septiembre\.pdf$/);
   s.ok("comprobanteMovimiento", { id: mv.id, archivo: { mime: "application/pdf", base64: "JVBERi0xLjcK" } });
   assert.equal(s.ok("verComprobante", { id: mv.id }).data.base64, "JVBERi0xLjcK", "el nuevo reemplaza al anterior");
   s.ok("comprobanteMovimiento", { id: mv.id, quitar: true });
