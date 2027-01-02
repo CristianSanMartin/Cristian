@@ -2059,3 +2059,32 @@ test("clasificar egresos: propuestas por categoría, guarda solo lo visible y el
     await browser.close();
   }
 });
+
+test("finanzas: dividir un egreso en arriendo, garantía y notaría", { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { page, errores } = await abrir(browser);
+    const id = await page.evaluate(async () => {
+      const r = await GS.api("guardarMovimiento", { fecha: "2025-06-09", tipo: "egreso", categoria: "gav", clase: "Arriendo", subcategoria: "Arriendo prueba", monto: 1715000, cuenta: "caja" });
+      GS.setData(r.data); GS.filters("finanzas", { tab: "movimientos", anio: "", q: "" }).tab = "movimientos"; GS.go("finanzas");
+      return r.result.id;
+    });
+    await page.click('[data-action="dividirMovimiento"][data-id="' + id + '"]');
+    const m = modal(page);
+    const filas = m.locator("[data-dv-fila]");
+    await filas.nth(1).locator('[name="dvMonto"]').fill("850000");
+    await filas.nth(1).locator('[name="dvCat"]').selectOption("garantia|Garantía de arriendo");
+    await m.locator("[data-dv-add]").click();
+    await filas.nth(2).locator('[name="dvMonto"]').fill("15000");
+    await filas.nth(2).locator('[name="dvCat"]').selectOption("gopm|Notaría");
+    assert.equal(await filas.nth(0).locator('[name="dvMonto"]').inputValue(), "850000", "la primera parte se ajusta sola");
+    assert.match(await m.locator("[data-dv-cuadre]").textContent(), /cuadra/);
+    await m.locator('button[type="submit"]').click();
+    await toast(page, /dividido/);
+    const partes = await page.evaluate((id) => GS.state.data.movimientos.filter((x) => x.id === id || (x.notas || "").includes("Dividido de " + id)).map((x) => [x.monto, x.categoria]), id);
+    assert.deepEqual(partes.sort((a, b) => a[1].localeCompare(b[1])), [[850000, "garantia"], [850000, "gav"], [15000, "gopm"]]);
+    assert.deepEqual(errores, []);
+  } finally {
+    await browser.close();
+  }
+});

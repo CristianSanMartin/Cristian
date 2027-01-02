@@ -739,6 +739,7 @@
             ? '<button class="btn small ghost" data-action="finVer" data-id="' + esc(m.id) + '" title="Ver el detalle aquí mismo">' + (abiertosMov.has(m.id) ? '▾ ' : '▸ ') + esc(m.venta || m.compra) + '</button>'
               + (admin && m.pago ? GS.iconBtn('reenlazarPagoCompra', m.pago, 'edit', 'Cambiar la factura de este pago') : '')
             : (op && !m.anulado ? GS.iconBtn('editarMovimiento', m.id, 'edit', 'Editar') : '') +
+              (op && !m.anulado && m.tipo === 'egreso' && !m.referencia && !m.iva && data().catalogos.clasesEgreso[m.categoria] ? '<button class="btn small ghost" data-action="dividirMovimiento" data-id="' + esc(m.id) + '" title="Separar en varios egresos (ej. arriendo + garantía + notaría)">Dividir</button>' : '') +
               (admin && !m.anulado && m.tipo === 'ingreso' ? '<button class="btn small ghost" data-action="movimientoACobroVenta" data-id="' + esc(m.id) + '" title="Este ingreso fue el abono de una venta con deuda: registrarlo en esa OC">→ OC</button>' : '') +
               (op && !m.anulado && m.categoria === 'sii' ? '<button class="btn small ghost" data-action="comprobanteMovimiento" data-id="' + esc(m.id) + '" title="' + (m.comprobante ? 'Ver el comprobante del pago' : 'Subir el comprobante del pago (PDF)') + '">' + (m.comprobante ? 'Ver PDF' : 'Subir PDF') + '</button>' : '') +
               (admin && !m.anulado && m.tipo === 'egreso' && m.categoria !== 'sii' ? '<button class="btn small ghost" data-action="movimientoAPagoFactura" data-id="' + esc(m.id) + '" title="Este egreso fue el pago de una factura de compra: registrarlo en esa factura">→ Factura</button>' : '') +
@@ -1180,6 +1181,58 @@
   }
   GS.formMovimiento = formMovimiento;
   GS.actions.nuevoMovimiento = () => formMovimiento(null);
+  // Dividir un egreso en varias partes, cada una con su categoría y subcategoría; deben sumar el monto original.
+  GS.actions.dividirMovimiento = (id) => {
+    const m = data().movimientos.find((x) => x.id === id);
+    if (!m) return;
+    const cat = data().catalogos;
+    const nombre = (c) => cat.categoriasMovimiento.egreso[c] || c;
+    const opciones = (sel) => '<option value="">Elige…</option>' + Object.keys(cat.clasesEgreso).map((c) => '<optgroup label="' + esc(nombre(c)) + '">' +
+      cat.clasesEgreso[c].map((k) => { const v = c + '|' + k; return '<option value="' + esc(v) + '"' + (v === sel ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('') + '</optgroup>').join('');
+    const fila = (x) => '<tr data-dv-fila><td><input class="price-input" type="number" min="1" step="1" name="dvMonto" value="' + esc(x.monto || '') + '" aria-label="Monto"></td>' +
+      '<td><select name="dvCat" aria-label="Categoría y subcategoría">' + opciones(x.sel || '') + '</select></td>' +
+      '<td><input name="dvDetalle" maxlength="120" value="' + esc(x.detalle || '') + '" aria-label="Detalle"></td>' +
+      '<td><button type="button" class="btn small ghost" data-dv-quitar title="Quitar">✕</button></td></tr>';
+    const actual = m.categoria + '|' + (m.clase || '');
+    GS.formModal({
+      title: 'Dividir ' + m.id,
+      size: 'wide',
+      submitLabel: 'Dividir',
+      fields: () => '<p class="hint" style="margin-top:0;">' + fmt.date(m.fecha) + ' · ' + esc(m.subcategoria || '') + ' · <strong>' + fmt.money(m.monto) + '</strong>' + (m.notas ? '<br><span class="cell-dim">' + esc(m.notas) + '</span>' : '') + '</p>' +
+        '<div class="table-wrap"><table class="data-table" style="min-width:0"><thead><tr><th>Monto</th><th>Categoría · subcategoría</th><th>Detalle</th><th></th></tr></thead><tbody data-dv-cuerpo>' +
+        fila({ monto: m.monto, sel: actual, detalle: m.subcategoria }) + fila({ detalle: m.subcategoria }) + '</tbody></table></div>' +
+        '<div class="btn-row" style="margin-top:8px;"><button type="button" class="btn small secondary" data-dv-add>' + GS.icon('plus', 2.4) + 'Otra parte</button></div>' +
+        '<p class="hint" data-dv-cuadre></p>' +
+        '<p class="hint">La primera parte se queda con este movimiento; las demás se crean con la misma fecha y cuenta, y anotan de dónde salieron. El saldo no cambia.</p>',
+      onMount: (form) => {
+        const cuerpo = form.querySelector('[data-dv-cuerpo]');
+        const upd = () => {
+          const filas = Array.from(cuerpo.querySelectorAll('[data-dv-fila]'));
+          const otras = filas.slice(1).reduce((s, f) => s + (Number(f.querySelector('[name="dvMonto"]').value) || 0), 0);
+          filas[0].querySelector('[name="dvMonto"]').value = Math.max(0, m.monto - otras) || '';
+          const suma = filas.reduce((s, f) => s + (Number(f.querySelector('[name="dvMonto"]').value) || 0), 0);
+          form.querySelector('[data-dv-cuadre]').innerHTML = 'Suma ' + fmt.money(suma) + ' de ' + fmt.money(m.monto) +
+            (suma === m.monto ? ' · <span class="text-success">cuadra</span>' : ' · <span class="text-danger">' + (suma < m.monto ? 'faltan ' + fmt.money(m.monto - suma) : 'sobran ' + fmt.money(suma - m.monto)) + '</span>');
+        };
+        // La primera parte se ajusta sola con lo que queda.
+        cuerpo.addEventListener('input', upd);
+        form.addEventListener('click', (e) => {
+          if (e.target.closest('[data-dv-add]')) { cuerpo.insertAdjacentHTML('beforeend', fila({ detalle: m.subcategoria })); upd(); }
+          const q = e.target.closest('[data-dv-quitar]');
+          if (q && cuerpo.children.length > 2 && q.closest('[data-dv-fila]') !== cuerpo.firstElementChild) { q.closest('[data-dv-fila]').remove(); upd(); }
+        });
+        upd();
+      },
+      onSubmit: (v, form) => {
+        const partes = Array.from(form.querySelectorAll('[data-dv-fila]')).map((f, i) => {
+          const sel = f.querySelector('[name="dvCat"]').value;
+          if (!sel) throw new Error('Elige la categoría de la parte ' + (i + 1) + '.');
+          return { monto: f.querySelector('[name="dvMonto"]').value, categoria: sel.split('|')[0], clase: sel.split('|')[1], subcategoria: f.querySelector('[name="dvDetalle"]').value };
+        });
+        return GS.mutate('dividirMovimiento', { id: id, partes: partes }, (r) => m.id + ' dividido: ' + [r.id].concat(r.nuevos).join(', '));
+      },
+    });
+  };
   GS.actions.editarMovimiento = (id) => formMovimiento(data().movimientos.find((m) => m.id === id));
   GS.actions.anularMovimiento = (id) => {
     const m = data().movimientos.find((x) => x.id === id);

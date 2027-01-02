@@ -113,6 +113,7 @@ function rutas_() {
     reclasificarVenta: { rol: 'admin', write: true, fn: Ventas.reclasificar },
     guardarMovimiento: { rol: 'operador', write: true, fn: Finanzas.guardar },
     clasificarEgresos: { rol: 'operador', write: true, fn: Finanzas.clasificar },
+    dividirMovimiento: { rol: 'operador', write: true, fn: Finanzas.dividir },
     abonarPrestamo: { rol: 'operador', write: true, fn: Finanzas.abonarPrestamo },
     canjearSaldo: { rol: 'operador', write: true, fn: SaldosFavor.canjear },
     crearCompraCliente: { rol: 'operador', vendedor: true, write: true, fn: ComprasClientes.crear },

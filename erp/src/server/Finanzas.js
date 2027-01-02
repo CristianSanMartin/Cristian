@@ -107,6 +107,38 @@ const Finanzas = {
   },
 
   /**
+   * Divide un egreso en varios (ej. un pago que juntó arriendo, garantía y notaría). La primera parte se queda con
+   * el movimiento original (su id, comprobante y auditoría); las demás son movimientos nuevos con la misma fecha y
+   * cuenta, que anotan de cuál salieron. Las partes deben sumar exactamente el monto original: el saldo no cambia.
+   * p: { id, partes: [{ monto, categoria, clase, subcategoria }] }
+   */
+  dividir(p, user) {
+    const m = Finanzas.requerir(p.id);
+    if (m.anulado) throw new AppError('El movimiento ' + m.id + ' está anulado.');
+    if (m.tipo !== 'egreso') throw new AppError('Solo se dividen egresos.');
+    if (EGRESOS_SIN_CLASE.indexOf(m.categoria) !== -1 || m.referencia) throw new AppError('El movimiento ' + m.id + ' viene de otro módulo (caja, préstamo, crédito o deuda): corrígelo allí.');
+    if (m.iva) throw new AppError('El movimiento ' + m.id + ' tiene IVA de factura: no se puede dividir.');
+    const partes = (Array.isArray(p.partes) ? p.partes : []).map((x, i) => {
+      const categoria = Util.opcion(x.categoria, 'La categoría de la parte ' + (i + 1), Object.keys(CLASES_EGRESO));
+      return {
+        monto: Util.entero(x.monto, 'El monto de la parte ' + (i + 1), { requerido: true, min: 1 }), categoria: categoria,
+        clase: Util.opcion(x.clase, 'La subcategoría de la parte ' + (i + 1), CLASES_EGRESO[categoria]),
+        subcategoria: Util.texto(x.subcategoria == null ? m.subcategoria : x.subcategoria, 'El detalle de la parte ' + (i + 1), { max: 120 }),
+      };
+    });
+    if (partes.length < 2) throw new AppError('Divide en al menos dos partes.');
+    const suma = partes.reduce((t, x) => t + x.monto, 0);
+    if (suma !== m.monto) throw new AppError('Las partes suman $' + suma + ' y el movimiento es de $' + m.monto + ': deben ser iguales.');
+    const nuevos = partes.slice(1).map((x) => Finanzas.guardar({ fecha: m.fecha, tipo: 'egreso', categoria: x.categoria, clase: x.clase, subcategoria: x.subcategoria,
+      monto: x.monto, cuenta: m.cuenta, notas: ('Dividido de ' + m.id + (m.notas ? ' · ' + m.notas : '')).slice(0, 300) }, user).id);
+    const antes = { monto: m.monto, categoria: m.categoria, clase: m.clase || '' };
+    Db.update('Finanzas', m.id, Object.assign({ monto: partes[0].monto, categoria: partes[0].categoria, clase: partes[0].clase, subcategoria: partes[0].subcategoria,
+      notas: ((m.notas ? m.notas + ' · ' : '') + 'Dividido en ' + m.id + ', ' + nuevos.join(', ')).slice(0, 300) }, Util.sello(user)));
+    Audit.log(user, 'dividir', 'Movimiento', m.id, { antes: antes.monto + ' ' + antes.categoria + '/' + antes.clase, partes: partes.map((x) => x.monto + ' ' + x.categoria + '/' + x.clase).join(', '), nuevos: nuevos.join(', ') });
+    return { id: m.id, nuevos: nuevos };
+  },
+
+  /**
    * Clasifica varios egresos de una vez: [{ id, categoria, clase }]. Todo o nada. Solo cambia la categoría y la
    * subcategoría: fecha, monto, cuenta y detalle quedan igual (el saldo y el flujo no se mueven).
    */

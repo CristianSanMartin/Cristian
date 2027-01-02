@@ -2280,3 +2280,27 @@ test("clasificar egresos: cambia categoría y subcategoría en bloque, sin tocar
   s.ok("guardarMovimiento", { id: a, fecha: x.fecha, tipo: "egreso", categoria: "gav", subcategoria: x.subcategoria, monto: 1600, cuenta: "caja" });
   assert.equal(ver(a).clase, "");
 });
+
+test("dividir un egreso: las partes suman el monto, la primera queda en el original y el saldo no cambia", () => {
+  const s = createServer();
+  const m = s.ok("guardarMovimiento", { fecha: "2026-10-09", tipo: "egreso", categoria: "gav", clase: "Arriendo", subcategoria: "Arriendo | Corredora", monto: 1715000, cuenta: "caja", notas: "arriendo + garantía + notaría" }).result;
+  const egresos = () => s.ok("bootstrap").data.movimientos.filter(x => !x.anulado && x.tipo === "egreso").reduce((t, x) => t + x.monto, 0);
+  const antes = egresos();
+  const partes = [{ monto: 850000, categoria: "gav", clase: "Arriendo" }, { monto: 850000, categoria: "garantia", clase: "Garantía de arriendo" }, { monto: 15000, categoria: "gopm", clase: "Notaría" }];
+  assert.match(errorDe(s.call("dividirMovimiento", { id: m.id, partes: partes.slice(0, 2) })), /deben ser iguales/);
+  assert.match(errorDe(s.call("dividirMovimiento", { id: m.id, partes: [{ monto: 1715000, categoria: "gav", clase: "Arriendo" }] })), /al menos dos/);
+  const r = s.ok("dividirMovimiento", { id: m.id, partes }).result;
+  assert.equal(r.nuevos.length, 2);
+  const d = s.ok("bootstrap").data;
+  const todos = [r.id].concat(r.nuevos).map(id => d.movimientos.find(x => x.id === id));
+  assert.deepEqual(todos.map(x => [x.monto, x.categoria, x.clase, x.fecha, x.cuenta]), [[850000, "gav", "Arriendo", "2026-10-09", "caja"], [850000, "garantia", "Garantía de arriendo", "2026-10-09", "caja"], [15000, "gopm", "Notaría", "2026-10-09", "caja"]]);
+  assert.match(todos[1].notas, new RegExp("Dividido de " + m.id));
+  assert.match(todos[0].notas, /Dividido en/);
+  assert.equal(egresos(), antes, "el total no cambia");
+  // No se dividen movimientos de otros módulos
+  const caja = s.ok("abrirCaja", { fecha: "2026-10-12" }).result;
+  s.ok("guardarTicket", { cajaId: caja.id, tipo: "egreso", lineas: [{ categoria: "gav", monto: 1000 }] });
+  s.ok("cerrarCaja", { id: caja.id });
+  const deCaja = s.ok("bootstrap").data.movimientos.find(x => /^TK-/.test(x.referencia || ""));
+  assert.match(errorDe(s.call("dividirMovimiento", { id: deCaja.id, partes })), /otro módulo/);
+});
